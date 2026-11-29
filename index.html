@@ -211,7 +211,7 @@
         /* Cadre commun */
         #lobby .gx { position: absolute; inset: 0; pointer-events: none; font-family: var(--gx-cond); }
         #lobby .gx button { font-family: var(--gx-cond); }
-        #lobby .gx-frame { position: absolute; left: 0.6vw; width: calc(100% - 1.2vw); height: var(--FR); fill: none; stroke: var(--gx-line); stroke-width: 1.5; overflow: visible; }
+        #lobby .gx-frame { position: absolute; left: 0.6vw; width: calc(100% - 1.2vw); height: var(--FR); fill: none; stroke: var(--gx-line); stroke-width: 1.5; overflow: visible; pointer-events: none; }
         #lobby .gx-frame path { vector-effect: non-scaling-stroke; }
         #lobby .gx-top { position: absolute; left: 0; right: 0; top: 0; height: var(--H); display: flex; justify-content: space-between; align-items: flex-start; padding: 3.4vh var(--PX) 0; pointer-events: auto; }
         #lobby .gx-top .gx-frame { bottom: 0; }
@@ -611,7 +611,7 @@
             </section>
             <section class="gx-screen gx-mapscr" data-screen="map" hidden>
                 <canvas id="gmap"></canvas>
-                <p class="gm-help">Clique sur une planque pour y apparaître · molette : zoom · glisser : déplacer la carte</p>
+                <p class="gm-help">Clique sur une planque pour y partir (Entrée : au hasard) · molette : zoom · glisser : déplacer la carte</p>
                 <div class="gm-ask gx-panel" id="gm-ask" hidden>
                     <p>Apparaître ici ?</p><b id="gm-name"></b>
                     <div><button type="button" class="gx-act" data-a="yes">Oui, partir</button><button type="button" class="gx-act gm-no" data-a="no">Non</button></div>
@@ -2076,7 +2076,7 @@
         // Distance de la caméra : voiture très grosse dans le garage (comme dans NFS Rivals), plus petite quand des cartes occupent le bas
         const DIST = { map: 10, custom: 10.2, plate: 9.6, home: 7.2, lists: 10.8, cars: 9.4, perf: 9.4, paint: 8.2, settings: 10.4, ach: 12 };
         const MENU = [
-            { label: 'Quitter le garage', icon: 'exit', go: 'start' },
+            { label: 'Quitter le garage', icon: 'exit', go: 'map' },
             { label: 'Changer de Speedliste', icon: 'list', go: 'lists' },
             { label: 'Succès et défis du jour', icon: 'trophy', go: 'ach' },
             { label: 'Changer de voiture', icon: 'car', go: 'cars' },
@@ -2111,7 +2111,7 @@
             return h;
         }
         function renderMenu() {
-            $('gx-menu').innerHTML = MENU.map((m, i) => '<button type="button" class="gx-item' + (m.go === 'start' ? ' go' : '') + (i === menuSel ? ' sel' : '') + '" data-i="' + i + '">' + svg(m.icon) + '<span>' + m.label + '</span></button>').join('');
+            $('gx-menu').innerHTML = MENU.map((m, i) => '<button type="button" class="gx-item' + (i === 0 ? ' go' : '') + (i === menuSel ? ' sel' : '') + '" data-i="' + i + '">' + svg(m.icon) + '<span>' + m.label + '</span></button>').join('');
         }
         function renderSpeedlist() {
             const l = curList(), n = doneCount(l);
@@ -2335,6 +2335,7 @@
                 const q = tr(h.x, h.z), hov = k === gm.hover, pick = k === spawnPick, s = (hov ? 9.5 : 7.5) * u;
                 if(pick) { g.strokeStyle = '#e8b33c'; g.lineWidth = 2.5 * u; g.beginPath(); g.arc(q[0], q[1], 17 * u, 0, 7); g.stroke(); }
                 g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 6 * u; pinIcon(g, q[0], q[1], s, hov ? '#8dff9f' : '#52e06c'); g.shadowBlur = 0;
+                if(!hov && !pick && gm.zoom < 2.2) return;   // beaucoup de planques : noms affichés au survol ou en zoomant
                 g.font = FONT(600, (hov ? 16 : 13) * u);
                 const tw = g.measureText(h.name).width + 16 * u, ty = q[1] - s * 2.1 - 14 * u;
                 g.fillStyle = hov ? 'rgba(18,60,30,0.95)' : 'rgba(10,14,12,0.8)'; roundRect(g, q[0] - tw / 2, ty - 10 * u, tw, 20 * u, 10 * u); g.fill();
@@ -2382,7 +2383,7 @@
         })();
         function gmKey(kn, dx, dy) {
             if(gm.ask >= 0) { if(kn === 'Enter') gmYes(); else if(kn === 'Escape' || kn === 'Backspace') gmClose(); return true; }
-            if(kn === 'Enter') { if(gm.hover >= 0) gmAsk(gm.hover); return true; }
+            if(kn === 'Enter') { if(gm.hover >= 0) gmAsk(gm.hover); else { spawnPick = -1; window.startGame(); } return true; }   // sans planque visée : départ au hasard
             if(dx || dy) { const v = gmView(); if(gm.mx < 0) { gm.mx = v.ox; gm.my = v.oy; } gm.mx = clamp(gm.mx + dx * 22 * v.dpr, 0, v.W); gm.my = clamp(gm.my + dy * 22 * v.dpr, 0, v.H); gmHover(); drawGMap(); return true; }
             return false;
         }
@@ -2412,7 +2413,7 @@
         function renderFooter() {
             const key = (k, label, act) => '<button type="button" class="gx-hint" data-act="' + act + '"><span class="gx-key">' + k + '</span>' + label + '</button>';
             $('gx-bot-left').innerHTML = ['settings', 'custom', 'plate'].includes(screen) ? key('← →', 'Modifier', 'none') : screen === 'map' ? key('Clic', 'Choisir une planque', 'none') : '';
-            $('gx-bot-right').innerHTML = (screen === 'perf' ? '' : key('Entrée', 'Sélectionner', 'select')) + (screen === 'home' ? '' : key('Échap', 'Retour', 'back'));
+            $('gx-bot-right').innerHTML = (screen === 'perf' ? '' : key('Entrée', screen === 'map' ? 'Planque au hasard' : 'Sélectionner', 'select')) + (screen === 'home' ? '' : key('Échap', 'Retour', 'back'));
         }
         function go(next) {
             if(next === 'start') { window.startGame(); return; }
@@ -2456,6 +2457,7 @@
             else if(screen === 'settings') changeSetting(0);
             else if(screen === 'custom') changeCust(0);
             else if(screen === 'plate') changePlate(0);
+            else if(screen === 'map') gmKey('Enter', 0, 0);
         }
         // ====== Animations du garage : niveau supérieur, puis une présentation par voiture débloquée ======
         let fx = null;
@@ -2562,6 +2564,7 @@
         // Souris : survol et clic
         const closest = (e, sel) => e.target && e.target.closest ? e.target.closest(sel) : null;
         $('gx-menu').onclick = (e) => { const b = closest(e, '[data-i]'); if(b) { menuSel = +b.dataset.i; go(MENU[menuSel].go); } };
+        $('gx-tabs').onclick = (e) => { const b = closest(e, '[data-tab]'); if(b && !fx && gm.ask < 0 && b.dataset.tab !== screen) go(b.dataset.tab); };
         $('gx-menu').onmouseover = (e) => { const b = closest(e, '[data-i]'); if(b && +b.dataset.i !== menuSel) { menuSel = +b.dataset.i; renderMenu(); } };
         $('lists-cols').onclick = (e) => { const c = closest(e, '[data-i]'); if(!c) return; const i = +c.dataset.i; if(i === listSel) chooseList(); else { listSel = i; renderLists(); } };
         document.querySelectorAll('#lobby .gx-arrow').forEach(b => { b.onclick = () => garageKey(+b.dataset.step < 0 ? 'ArrowLeft' : 'ArrowRight'); });
@@ -3504,6 +3507,14 @@
         // Ateliers : même bâtiment qu'une planque, avec une ligne orange devant le rideau. La toucher répare la voiture
         // et remplit la nitro, sans quitter la partie. Emplacements choisis automatiquement : ligne droite sans carrefour,
         // terrain assez plat, loin des villes, des lacs, des autres routes, des planques et des autres ateliers.
+        const HIDE_MAX = 36, HIDE_GAP = 1100;   // nombre total de planques, écart minimal entre deux bâtiments (m)
+        const HIDE_EXTRA = ['Planque du Ravin', 'Planque des Dunes', 'Planque du Canyon', 'Planque de l’Oasis', 'Planque du Glacier', 'Planque des Sapins',
+            'Planque du Moulin', 'Planque de la Carrière', 'Planque du Viaduc', 'Planque des Crêtes', 'Planque du Hangar', 'Planque de la Ferme',
+            'Planque du Phare', 'Planque des Rochers', 'Planque du Barrage', 'Planque de la Mine', 'Planque du Refuge', 'Planque des Cactus',
+            'Planque du Silo', 'Planque de la Gare', 'Planque du Torrent', 'Planque des Saules', 'Planque du Mirage', 'Planque de la Combe',
+            'Planque du Dépôt', 'Planque des Bouleaux', 'Planque du Plateau', 'Planque de l’Étang',
+            'Planque du Puits', 'Planque des Éoliennes', 'Planque du Tunnel', 'Planque de la Corniche', 'Planque du Ranch', 'Planque des Mélèzes',
+            'Planque du Bivouac', 'Planque de la Falaise'];
         const ateliers = [];
         var ST_BOX = null;   // obstacles de la station-atelier (repère local), remplis à la construction du monde
         const ATL_NAMES = ['Atelier de la Rocade', 'Atelier des Pins', 'Atelier du Ravin', 'Atelier des Crêtes'];
@@ -3538,6 +3549,18 @@
                 const { R, i, sd, ox, oz } = best, l = sd * (R.hw + 1.9);
                 for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
                 ateliers.push({ R, i, sd, atl: true, cd: 0, name: ATL_NAMES[k], x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l,
+                    bx: best.bx, bz: best.bz, ux: oz, uz: -ox, vx: -ox, vz: -oz });
+                taken.push([best.bx, best.bz]);
+            }
+            // Planques supplémentaires, réparties sur tout le comté : chaque nouvelle prend l'emplacement libre le plus éloigné des autres
+            const nm = HIDE_EXTRA.slice();
+            while(hides.length < HIDE_MAX && nm.length) {
+                let best = null, bs = -1;
+                for(const c of cand) { let m = 1e9; for(const [x, z] of taken) m = Math.min(m, Math.hypot(x - c.bx, z - c.bz)); const sc = m - c.slope * 60; if(m > HIDE_GAP && sc > bs) { bs = sc; best = c; } }
+                if(!best) break;
+                const { R, i, sd, ox, oz } = best, l = sd * (R.hw + 1.9);
+                for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
+                hides.push({ R, i, sd, name: nm.shift(), x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l, dist: routeField(R.g0 + i),
                     bx: best.bx, bz: best.bz, ux: oz, uz: -ox, vx: -ox, vz: -oz });
                 taken.push([best.bx, best.bz]);
             }
@@ -6492,6 +6515,7 @@
                 if(q[0] < panel * 0.6 || q[0] > W + 60 || q[1] < -60 || q[1] > H + 60) return;
                 if(dest) { const pr = (now * 0.8) % 1; g.strokeStyle = 'rgba(82,224,108,' + (0.7 * (1 - pr)) + ')'; g.lineWidth = 2.5 * u; g.beginPath(); g.arc(q[0], q[1], (6 + pr * 22) * u, 0, 7); g.stroke(); }
                 g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 6 * u; pinIcon(g, q[0], q[1], s, '#52e06c'); g.shadowBlur = 0;
+                if(!dest && bm.zoom < 2.5) return;   // nom : planque visée par le GPS, ou en zoomant
                 g.font = FONT(600, 15 * ic);
                 const tw = g.measureText(h.name).width + 18 * ic, ty = q[1] - s * 2.1 - 16 * ic;
                 g.fillStyle = dest ? 'rgba(14,46,24,0.92)' : 'rgba(10,14,12,0.84)'; roundRect(g, q[0] - tw / 2, ty - 11 * ic, tw, 22 * ic, 11 * ic); g.fill();
