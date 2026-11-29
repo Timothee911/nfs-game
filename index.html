@@ -557,7 +557,7 @@
                 </div>
                 <div class="gx-id">
                     <div>
-                        <div class="gx-id-name"><span id="gx-carname">Ferrari SF90</span> <span class="gx-heat" title="Niveau de performance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-1 1-3 0-8z"/></svg><b id="gx-heat">1</b></span></div>
+                        <div class="gx-id-name"><span id="gx-carname">Ferrari SF90</span> <span class="gx-heat" title="Niveau d’alerte de la voiture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-1 1-3 0-8z"/></svg><b id="gx-heat">1</b></span></div>
                         <div class="gx-id-sp"><span id="lobby-sp">0</span><em>SP</em></div>
                         <div class="gx-id-rec">Record radar <span id="lobby-best">--</span></div>
                     </div>
@@ -678,7 +678,7 @@
         <div class="h-row"><i>1</i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 22c0-5 3.8-8 8.5-8s8.5 3 8.5 8z"/></svg><span>Record radar</span><em id="h-best">—</em></div>
         <div class="h-gps"><b>PLANQUE</b><span id="h-gps-name">—</span><hr><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-7.2 7-12.500a7 7 0 0 0-14 0C5 14.8 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.3"/></svg><span id="h-gps-d">—</span></em></div>
         <canvas id="minimap" width="300" height="300" aria-label="Mini-carte"></canvas>
-        <div class="h-top"><span class="h-heat" title="Niveau de la voiture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-1 1-3 0-8z"/></svg><b id="h-heat">1</b></span><span class="h-sp"><b id="h-sp">0</b><i>SP</i></span></div>
+        <div class="h-top"><span class="h-heat" title="Niveau d’alerte de la voiture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-1 1-3 0-8z"/></svg><b id="h-heat">1</b></span><span class="h-sp"><b id="h-sp">0</b><i>SP</i></span></div>
         <div class="h-chain" id="h-chain"><span class="l"><b id="hc-label"></b><i id="hc-pts"></i></span><span class="x"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="3"/><circle id="hc-ring" cx="20" cy="20" r="17" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="106.8" stroke-dashoffset="0" transform="rotate(-90 20 20)"/></svg><b id="hc-mult">×1</b></span><em id="hc-total"></em></div>
         <div id="mission-toast"><b id="mt-title"></b><span id="mt-text"></span><em id="mt-sp"></em></div>
         <div class="h-pos"><div class="p"><small>KM</small><b id="h-km">0,0</b></div><div class="h-wanted" id="h-wanted" title="Niveau de poursuite"><i></i><i></i><i></i><i></i><i></i></div></div>
@@ -2067,7 +2067,10 @@
         const doneCount = (l) => l.missions.filter(m => isDone(l, m)).length;
         // Caractéristiques affichées, sur 10 (base + gain par niveau)
         const STATS = [['Vitesse de pointe', 7.6, 0.48, 'moteur'], ['Accélération', 7.2, 0.56, 'turbo'], ['Contrôle', 7.0, 0.64, 'pneus'], ['Nitro', 6.4, 0.72, 'nitro']];
-        const heat = () => 1 + Math.floor((upLv.moteur + upLv.turbo + upLv.pneus + upLv.nitro) / 4);
+        // Niveau d'alerte de chaque voiture (1 à 5) : monte quand on sème la police à un niveau de recherche plus haut, retombe à 1 si on se fait arrêter
+        const CAR_HEAT = loadJSON('nfsHeat', {});
+        const heat = () => Math.min(5, Math.max(1, +CAR_HEAT[carId] || 1));
+        const heatSet = (v) => { CAR_HEAT[carId] = Math.min(5, Math.max(1, v)); store('nfsHeat', CAR_HEAT); };
         const fr1 = (x) => x.toFixed(1).replace('.', ',');
 
         // ====== Interface du garage ======
@@ -2653,9 +2656,10 @@
         resetBtn.type = 'button';
         resetBtn.textContent = 'Réinitialiser ma progression';
         resetBtn.onclick = () => {
-            try { ['nfsDubaiWins', 'nfsDubaiBest', 'nfsSP', 'nfsLvl', 'nfsCarsOwned', 'nfsCar', 'nfsSpeedliste', 'nfsUpgrades', 'nfsRadars', 'nfsStats', 'nfsAch', 'nfsDaily', 'nfsEvents'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+            try { ['nfsDubaiWins', 'nfsDubaiBest', 'nfsSP', 'nfsLvl', 'nfsCarsOwned', 'nfsCar', 'nfsSpeedliste', 'nfsUpgrades', 'nfsRadars', 'nfsStats', 'nfsAch', 'nfsDaily', 'nfsEvents', 'nfsHeat'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
             Object.keys(GS).forEach(k => { GS[k] = 0; }); [ACHV, EVREC, DAILY].forEach(o => Object.keys(o).forEach(k => { delete o[k]; })); dailyRoll();
             if(screen === 'ach') renderAch();
+            Object.keys(CAR_HEAT).forEach(k => { delete CAR_HEAT[k]; });
             sp = 0; pLvl = 1; slState.lvlUp = 0; carsOwned.clear(); carsOwned.add('sf90');
             if(carId !== 'sf90') { carId = 'sf90'; $('gx-carname').textContent = carDef('sf90').tag; loadCar('sf90').then(F => { setPlayerCar(F); if(screen !== 'cars') showPreview(F); }).catch(() => {}); } slState.done = {}; slState.bonus = {}; Object.keys(upLv).forEach(k => { upLv[k] = 0; });
             Object.keys(radarBest).forEach(k => { delete radarBest[k]; });
@@ -7380,6 +7384,7 @@
         function copEscaped() {
             const b = Math.round(COP.bounty);
             GS.escapes++; COP.esc++; COP.grace = 15; GS.maxEscHeat = Math.max(GS.maxEscHeat, COP.lvl); GS.bestBounty = Math.max(GS.bestBounty, b);
+            if(COP.lvl > heat()) heatSet(COP.lvl);   // la voiture garde le niveau d'alerte atteint
             addSP(b);
             toast('Police semée', 'Niveau de recherche ' + COP.lvl, '+' + fmtSP(b) + ' SP');
             copReset(); gsSave();
@@ -7387,7 +7392,7 @@
         function copBusted() {
             const fine = Math.min(sp, 250 * COP.lvl + Math.round(COP.bounty * 0.25));
             sp -= fine; store('nfsSP', String(sp));
-            GS.busted++; gsSave();
+            GS.busted++; gsSave(); heatSet(1);
             chain.pts = 0; chain.mult = 1; chain.hits = 0; chain.t = 0;
             $('hb-sub').textContent = fine > 0 ? 'Amende : ' + fmtSP(fine) + ' SP · prime perdue' : 'Prime perdue';
             $('h-busted').classList.add('on');
