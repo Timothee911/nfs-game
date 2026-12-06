@@ -1195,6 +1195,9 @@
         const FOG_COLOR = new THREE.Color(0.73, 0.79, 0.86), FOG_WARM = [1.0, 0.87, 0.70];
         const FOG_DENSITY = 0.00026, FOG_HEIGHT = 400;   // la brume s'éclaircit avec l'altitude : les sommets restent nets
         scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
+        scene.matrixAutoUpdate = false;   // la scène elle-même ne bouge jamais
+        // Objet fixe : plus de recalcul de matrice à chaque image (les objets mobiles gardent matrixAutoUpdate)
+        const freezeObj = (o) => { o.traverse(q => { q.updateMatrix(); q.matrixAutoUpdate = false; }); o.updateMatrixWorld(true); };
         const glv = (a) => 'vec3(' + a.map(v => v.toFixed(4)).join(', ') + ')';
         THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n#endif';
         THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvec3 fogRel = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tfogDepth = length( fogRel );\n\tvFogSun = dot( fogRel / max( fogDepth, 0.001 ), ' + glv(SUN_DIR.toArray()) + ' );\n\tvFogY = cameraPosition.y + fogRel.y;\n#endif';
@@ -1207,10 +1210,25 @@
         const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 34000);
         camera.position.set(0, 6, 14);
         const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        const PR_MAX = Math.min(window.devicePixelRatio || 1, 1.75);
+        renderer.setPixelRatio(PR_MAX);
+        // Résolution dynamique : si les images arrivent trop lentement, le rendu se fait un peu moins fin (jusqu'à 55 %), puis remonte
+        const DYN = { scale: 1, acc: 0, n: 0, t: 0, ceil: 1, lastUp: 0 };
+        function dynRes(dt) {
+            if(dt > 0.1) return;   // onglet en arrière-plan, chargement : ignoré
+            DYN.acc += dt; DYN.n++; DYN.t += dt;
+            if(DYN.t < 1.5) return;
+            const avg = DYN.acc / DYN.n, now = performance.now();
+            DYN.acc = 0; DYN.n = 0; DYN.t = 0;
+            let sc = DYN.scale;
+            if(avg > 0.0205 && sc > 0.55) { if(now - DYN.lastUp < 4000) DYN.ceil = sc - 0.05; sc = Math.max(0.55, sc * 0.88); }   // sous 49 images/s
+            else if(avg < 0.0175 && sc < DYN.ceil) { sc = Math.min(DYN.ceil, sc * 1.08); DYN.lastUp = now; }                        // au-dessus de 57 images/s
+            if(Math.abs(sc - DYN.scale) > 0.01) { DYN.scale = sc; renderer.setPixelRatio(Math.max(0.5, PR_MAX * sc)); renderer.setSize(window.innerWidth, window.innerHeight); }
+        }
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.debug.checkShaderErrors = false;   // pas d'attente de la compilation de chaque shader (le pilote compile en parallèle)
         renderer.outputEncoding = THREE.sRGBEncoding;   // rendu en lumière linéaire : couleurs et dégradés naturels
         renderer.domElement.id = 'game-canvas';
         document.body.appendChild(renderer.domElement);
@@ -2789,7 +2807,18 @@
             for(let o = 0; o < oct; o++) { let n = 1 - Math.abs(vnoise(x * f + o * 17.3, z * f + o * 5.1) * 2 - 1); n *= n; s += n * a * w; w = clamp(n * 1.7, 0, 1); a *= 0.5; f *= 2.07; }
             return s / 1.6;
         }
+        // Cache des hauteurs (activé une fois le relief figé, au lancement de la sortie) : un point déjà calculé n'est pas recalculé
+        const HC_M = (1 << 19) - 1, hcX = new Float64Array(HC_M + 1).fill(NaN), hcZ = new Float64Array(HC_M + 1), hcV = new Float64Array(HC_M + 1);
+        let hcOn = false;
         function hAt(x, z) {
+            if(!hcOn) return hAt0(x, z);
+            const k = (Math.imul((x * 16) | 0, 73856093) ^ Math.imul((z * 16) | 0, 19349663)) & HC_M;
+            if(hcX[k] === x && hcZ[k] === z) return hcV[k];
+            const h = hAt0(x, z);
+            hcX[k] = x; hcZ[k] = z; hcV[k] = h;
+            return h;
+        }
+        function hAt0(x, z) {
             let h = hills(x, z), cw = 0;   // cw : part de plateau de ville (le relief des zones n'y est pas ajouté)
             for(let k = 0; k < cities.length; k++) {   // les villes sont posées sur un plateau aplani
                 const C = cities[k];
@@ -3400,7 +3429,7 @@
             });
             grp.rotation.y = Math.atan2(C.s, C.c);
             grp.position.set(C.tx, C.my, C.tz);
-            scene.add(grp);
+            scene.add(grp); freezeObj(grp);
             C.grp = grp;
             // Grille de 2 m : sol = surface quasi horizontale la plus haute à moins de 3 m au-dessus de la plus basse (le dessous des ponts reste au sol) ;
             // mur = face raide qui traverse la tranche de 0,6 à 2 m au-dessus du sol
@@ -3511,14 +3540,12 @@
         // Ateliers : même bâtiment qu'une planque, avec une ligne orange devant le rideau. La toucher répare la voiture
         // et remplit la nitro, sans quitter la partie. Emplacements choisis automatiquement : ligne droite sans carrefour,
         // terrain assez plat, loin des villes, des lacs, des autres routes, des planques et des autres ateliers.
-        const HIDE_MAX = 36, HIDE_GAP = 1100;   // nombre total de planques, écart minimal entre deux bâtiments (m)
-        const HIDE_EXTRA = ['Planque du Ravin', 'Planque des Dunes', 'Planque du Canyon', 'Planque de l’Oasis', 'Planque du Glacier', 'Planque des Sapins',
-            'Planque du Moulin', 'Planque de la Carrière', 'Planque du Viaduc', 'Planque des Crêtes', 'Planque du Hangar', 'Planque de la Ferme',
-            'Planque du Phare', 'Planque des Rochers', 'Planque du Barrage', 'Planque de la Mine', 'Planque du Refuge', 'Planque des Cactus',
-            'Planque du Silo', 'Planque de la Gare', 'Planque du Torrent', 'Planque des Saules', 'Planque du Mirage', 'Planque de la Combe',
-            'Planque du Dépôt', 'Planque des Bouleaux', 'Planque du Plateau', 'Planque de l’Étang',
-            'Planque du Puits', 'Planque des Éoliennes', 'Planque du Tunnel', 'Planque de la Corniche', 'Planque du Ranch', 'Planque des Mélèzes',
-            'Planque du Bivouac', 'Planque de la Falaise'];
+        const HIDE_MAX = 24, HIDE_GAP = 1800;   // nombre total de planques, écart minimal entre deux bâtiments (m)
+        const HIDE_EXTRA = [   // noms par zone : villes et plaine, montagne enneigée, désert, forêt
+            ['Planque du Hangar', 'Planque de la Gare', 'Planque du Dépôt', 'Planque du Silo', 'Planque de la Ferme', 'Planque du Moulin', 'Planque du Viaduc', 'Planque du Puits', 'Planque des Éoliennes', 'Planque de la Carrière'],
+            ['Planque du Glacier', 'Planque du Refuge', 'Planque des Crêtes', 'Planque du Torrent', 'Planque du Bivouac', 'Planque de la Combe', 'Planque du Tunnel', 'Planque des Mélèzes', 'Planque du Barrage', 'Planque de la Falaise'],
+            ['Planque des Dunes', 'Planque du Canyon', 'Planque de l’Oasis', 'Planque des Cactus', 'Planque du Mirage', 'Planque du Ranch', 'Planque des Rochers', 'Planque de la Mine', 'Planque du Plateau', 'Planque du Derrick'],
+            ['Planque des Sapins', 'Planque des Saules', 'Planque des Bouleaux', 'Planque de l’Étang', 'Planque du Ravin', 'Planque de la Corniche', 'Planque des Fougères', 'Planque du Sous-bois', 'Planque des Chênes', 'Planque de la Clairière']];
         const ateliers = [];
         var ST_BOX = null;   // obstacles de la station-atelier (repère local), remplis à la construction du monde
         const ATL_NAMES = ['Atelier de la Rocade', 'Atelier des Pins', 'Atelier du Ravin', 'Atelier des Crêtes'];
@@ -3557,14 +3584,15 @@
                 taken.push([best.bx, best.bz]);
             }
             // Planques supplémentaires, réparties sur tout le comté : chaque nouvelle prend l'emplacement libre le plus éloigné des autres
-            const nm = HIDE_EXTRA.slice();
-            while(hides.length < HIDE_MAX && nm.length) {
+            const nm = HIDE_EXTRA.map(l => l.slice());
+            while(hides.length < HIDE_MAX) {
                 let best = null, bs = -1;
                 for(const c of cand) { let m = 1e9; for(const [x, z] of taken) m = Math.min(m, Math.hypot(x - c.bx, z - c.bz)); const sc = m - c.slope * 60; if(m > HIDE_GAP && sc > bs) { bs = sc; best = c; } }
                 if(!best) break;
                 const { R, i, sd, ox, oz } = best, l = sd * (R.hw + 1.9);
                 for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
-                hides.push({ R, i, sd, name: nm.shift(), x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l, dist: routeField(R.g0 + i),
+                const zw = zoneW(best.bx, best.bz), zk = zw.indexOf(Math.max(...zw.slice(0, 4))), name = nm[zk].shift() || ('Planque n° ' + (hides.length + 1));
+                hides.push({ R, i, sd, name, x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l, dist: routeField(R.g0 + i),
                     bx: best.bx, bz: best.bz, ux: oz, uz: -ox, vx: -ox, vz: -oz });
                 taken.push([best.bx, best.bz]);
             }
@@ -3619,7 +3647,7 @@
         const ZTW = [1, 0, 0, 0], ZTT = [1, 0, 0, 0];
         const cactusChunks = [];
         const ZONE_DESC = ['Rues, immeubles et palmiers', 'Neige, sapins givrés et cols en lacets', 'Dunes, cactus et pistes de sable', 'Forêt dense et routes ombragées'];
-        const treeHash = new Map(), treeChunks = [], terrChunks = [], roadChunks = [], treeUni = { uTime: { value: 0 } };
+        const propChunks = [], treeHash = new Map(), treeChunks = [], terrChunks = [], terrGroups = [], roadChunks = [], treeUni = { uTime: { value: 0 } };
         const roadPaths = [null, null];   // tracés des routes (rocade / autres) pour la mini-carte et la carte
         let mapImg = null, waterTex = null, updateTufts = null;
         // Image de référence (la carte dessinée), gardée en fond semi-transparent sur les cartes ; calée sur le monde comme le tracé des routes
@@ -3975,6 +4003,7 @@
         }
 
         function buildWorld() {
+            hcOn = true;   // relief définitif : cache des hauteurs
             const nrm = (x, z, out, o, e) => { const gx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), gz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); out[o] = -gx / l; out[o + 1] = 1 / l; out[o + 2] = -gz / l; };
 
             // --- Textures du terrain : bruits périodiques, relief de détail, herbe, carte d'occupation du sol ---
@@ -4201,9 +4230,18 @@
             };
             for(let cz = 0; cz < NCH; cz++) for(let cx = 0; cx < NCH; cx++) {
                 const x0 = -half + cx * CS, z0 = -half + cz * CS;
-                const mk = (k) => { const [n, drop] = [[40, 0], [20, 0.6], [10, 2.6]][k], m = new THREE.Mesh(terrGeo(x0, z0, n, drop), terrainMat); m.receiveShadow = k === 0; m.visible = false; scene.add(m); return m; };
+                const mk = (k) => { const [n, drop] = [[40, 0], [20, 0.6], [10, 2.6]][k], m = new THREE.Mesh(terrGeo(x0, z0, n, drop), terrainMat); m.receiveShadow = k === 0; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m; };
                 const ms = [null, null, mk(2)]; ms[2].visible = true;
-                terrChunks.push({ ms, mk, cx: x0 + CS / 2, cz: z0 + CS / 2 });
+                terrChunks.push({ ms, mk, cx: x0 + CS / 2, cz: z0 + CS / 2, gx: cx >> 2, gz: cz >> 2, sh: 2 });
+            }
+            // Dalles lointaines regroupées par blocs de 4 × 4 (un seul dessin par bloc quand toutes ses dalles sont au niveau le plus grossier)
+            for(let gz = 0; gz < NCH / 4; gz++) for(let gx = 0; gx < NCH / 4; gx++) {
+                const mem = terrChunks.filter(c => c.gx === gx && c.gz === gz), pos = [], nor = [], uv = [], idx = [];
+                mem.forEach(c => { const g = c.ms[2].geometry, b = pos.length / 3; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array); g.index.array.forEach(v => idx.push(v + b)); });
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+                const m = new THREE.Mesh(g, terrainMat); m.visible = false; scene.add(m);
+                terrGroups.push({ m, mem });
             }
             // Terrain lointain : la même matière jusqu'à 21 km, maillée tous les 150 m (plaine, contreforts, sommets enneigés)
             const FC = 150, FT = 40, FN = 7, fHalf = FN * FT * FC / 2, FV = FT + 1;
@@ -4294,7 +4332,7 @@
                     const r1 = Math.min(rows - 1, r0 + RC), mid = (r0 + r1) >> 1;
                     const hi = ribbon(r0, r1, 1), lo = ribbon(r0, r1, 4);
                     hi.receiveShadow = true; hi.visible = false;
-                    roadChunks.push({ hi, lo, cx: R.px[mid], cz: R.pz[mid] });
+                    roadChunks.push({ hi, lo, cx: R.px[mid], cz: R.pz[mid], far2: hAt(R.px[mid], R.pz[mid]) > 300 ? 1.44e8 : 4.225e7 });   // en altitude la brume est plus légère : visible de plus loin
                     // Glissières de sécurité : lisse en W galvanisée sur poteaux en I avec écarteurs (près), simple bande (loin)
                     const bp = [], bn = [], bu = [], bi = [], posts = [], rpL = [], rnL = [];
                     [-1, 1].forEach(sd => {
@@ -4340,21 +4378,24 @@
                         const bg = new THREE.BufferGeometry();
                         bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2));
                         bg.setIndex(bi);
-                        const bm = new THREE.Mesh(bg, railMat); bm.castShadow = true; bm.receiveShadow = true; bm.frustumCulled = false;
+                        const bm = new THREE.Mesh(bg, railMat); bm.castShadow = true; bm.receiveShadow = true;   // géométrie en coordonnées monde : la sphère englobante suffit au tri hors champ
                         hi.add(bm);
-                        const np = posts.length / 5, pm = new THREE.InstancedMesh(postGeo, postMat, np), d = new THREE.Object3D();
+                        bg.computeBoundingSphere();
+                        const bS = bg.boundingSphere.clone(); bS.radius += 2;
+                        const instG = (base) => { const g = new THREE.BufferGeometry(); for(const a in base.attributes) g.setAttribute(a, base.attributes[a]); g.setIndex(base.index); g.boundingSphere = bS; return g; };   // poteaux instanciés : sphère de tout le tronçon
+                        const np = posts.length / 5, pm = new THREE.InstancedMesh(instG(postGeo), postMat, np), d = new THREE.Object3D();
                         let nr = 0; for(let k = 0; k < np; k++) nr += posts[k * 5 + 4];
-                        const rm = nr ? new THREE.InstancedMesh(reflGeo, reflMat, nr) : null; let ri = 0;
+                        const rm = nr ? new THREE.InstancedMesh(instG(reflGeo), reflMat, nr) : null; let ri = 0;
                         for(let k = 0; k < np; k++) {
                             d.position.set(posts[k * 5], posts[k * 5 + 1], posts[k * 5 + 2]); d.rotation.set(0, posts[k * 5 + 3], 0); d.updateMatrix();
                             pm.setMatrixAt(k, d.matrix);
                             if(rm && posts[k * 5 + 4]) rm.setMatrixAt(ri++, d.matrix);
                         }
-                        pm.castShadow = true; pm.frustumCulled = false; hi.add(pm);
-                        if(rm) { rm.frustumCulled = false; hi.add(rm); }
+                        pm.castShadow = true; pm.frustumCulled = true; hi.add(pm);   // (un InstancedMesh r128 n'est pas trié hors champ par défaut)
+                        if(rm) { rm.frustumCulled = true; hi.add(rm); }
                         const lg = new THREE.BufferGeometry();
                         lg.setAttribute('position', new THREE.Float32BufferAttribute(rpL, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(rnL, 3));
-                        const lm = new THREE.Mesh(lg, railLoMat); lm.frustumCulled = false; lo.add(lm);
+                        const lm = new THREE.Mesh(lg, railLoMat); lo.add(lm);
                     }
                 }
                 // Mobilier : lampadaires sur la rocade, poteaux et fils électriques, balises, chevrons dans les virages serrés
@@ -4390,16 +4431,36 @@
                 }
             });
             [0, 1].forEach(c => { const p = new Path2D(); roads.forEach(R => { if((R.cls === 0) !== (c === 0)) return; p.moveTo(R.px[0], R.pz[0]); for(let i = 2; i < R.n; i += 2) p.lineTo(R.px[i], R.pz[i]); if(R.closed) p.closePath(); else p.lineTo(R.px[R.n - 1], R.pz[R.n - 1]); }); roadPaths[c] = p; });
-            const inst = (geo, mat, n, fill, shadow) => { const im = new THREE.InstancedMesh(geo, mat, n); for(let k = 0; k < n; k++) { fill(k); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); } im.frustumCulled = false; im.castShadow = !!shadow; scene.add(im); return im; };
+            // Mobilier instancié, découpé en blocs de 1 km : chaque bloc est trié hors champ et masqué au-delà de « far » mètres
+            const inst = (geo, mat, n, fill, shadow, far) => {
+                const cells = new Map();
+                if(!geo.boundingSphere) geo.computeBoundingSphere();
+                for(let k = 0; k < n; k++) {
+                    fill(k); dummy.updateMatrix();
+                    const key = Math.floor(dummy.position.x / 1024) + ':' + Math.floor(dummy.position.z / 1024);
+                    let c = cells.get(key); if(!c) cells.set(key, c = []);
+                    c.push(dummy.matrix.clone());
+                }
+                cells.forEach(list => {
+                    let cx = 0, cz = 0, cy = 0; list.forEach(m => { cx += m.elements[12]; cy += m.elements[13]; cz += m.elements[14]; }); cx /= list.length; cy /= list.length; cz /= list.length;
+                    let r = 0; list.forEach(m => { r = Math.max(r, Math.hypot(m.elements[12] - cx, m.elements[13] - cy, m.elements[14] - cz)); });
+                    const g = new THREE.BufferGeometry(); for(const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); if(geo.index) g.setIndex(geo.index);
+                    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r + geo.boundingSphere.radius + geo.boundingSphere.center.length() + 2);
+                    const im = new THREE.InstancedMesh(g, mat, list.length);
+                    list.forEach((m, k) => im.setMatrixAt(k, m));
+                    im.frustumCulled = true; im.castShadow = !!shadow; scene.add(im);
+                    propChunks.push({ im, cx, cz, far2: (far || 3000) * (far || 3000) });
+                });
+            };
             const steelMat = new THREE.MeshStandardMaterial({ color: lin(0x8d949b), metalness: 0.8, roughness: 0.45 });
             dummy.scale.set(1, 1, 1);
             // Lampadaires (le bras pointe vers la route), ampoules allumées
             const lampGeo = mergeGeos([[new THREE.CylinderGeometry(0.08, 0.13, 9, 6), MX(0, 4.5, 0), 0x6f767d], [new THREE.BoxGeometry(2.4, 0.1, 0.1), MX(-1.15, 8.95, 0), 0x6f767d], [new THREE.BoxGeometry(0.8, 0.14, 0.34), MX(-2.2, 8.92, 0), 0x50555b]]);
             const lampFill = k => { const x = lamps[k * 4], z = lamps[k * 4 + 1]; dummy.position.set(x, groundY(x, z), z); dummy.rotation.set(0, Math.atan2(-lamps[k * 4 + 3], lamps[k * 4 + 2]), 0); };
-            inst(lampGeo, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.5 }), lamps.length / 4, lampFill);
-            inst(new THREE.BoxGeometry(0.62, 0.06, 0.26).applyMatrix4(MX(-2.2, 8.83, 0)), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.3, 1.3) }), lamps.length / 4, lampFill);
+            inst(lampGeo, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.5 }), lamps.length / 4, lampFill, false, 4000);
+            inst(new THREE.BoxGeometry(0.62, 0.06, 0.26).applyMatrix4(MX(-2.2, 8.83, 0)), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.3, 1.3) }), lamps.length / 4, lampFill, false, 4000);
             const poleGeo = mergeGeos([[new THREE.CylinderGeometry(0.11, 0.16, 9.6, 5, 1, true), MX(0, 4.8, 0), 0x5a4735], [new THREE.BoxGeometry(0.14, 0.14, 2.5), MX(0, 9, 0), 0x4a3b2e]]);
-            inst(poleGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), poles.length / 4, k => { dummy.position.set(poles[k * 4], poles[k * 4 + 1], poles[k * 4 + 2]); dummy.rotation.set(0, poles[k * 4 + 3], 0); }, true);
+            inst(poleGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), poles.length / 4, k => { dummy.position.set(poles[k * 4], poles[k * 4 + 1], poles[k * 4 + 2]); dummy.rotation.set(0, poles[k * 4 + 3], 0); }, true, 3500);
             const wg = new THREE.BufferGeometry();
             wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
             const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x050607 }));
@@ -4409,14 +4470,14 @@
             const delinTex = makeTex(16, 128, (g, w, h) => { g.fillStyle = '#ecece6'; g.fillRect(0, 0, w, h); g.fillStyle = '#17181b'; g.fillRect(0, 18, w, 26); g.fillStyle = '#ff7a1a'; g.fillRect(3, 24, w - 6, 13); }, 0, 0, true);
             const delinGeo = mergeGeos([[new THREE.PlaneGeometry(0.12, 1.05), MX(0, 0.52, 0), 0xffffff], [new THREE.PlaneGeometry(0.12, 1.05), MX(0, 0.52, 0, 0, Math.PI / 2, 0), 0xffffff]]);
             { const u0 = new THREE.PlaneGeometry(1, 1).toNonIndexed().attributes.uv.array, u = []; for(let k = 0; k < 2; k++) for(let i = 0; i < u0.length; i++) u.push(u0[i]); delinGeo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); }
-            inst(delinGeo, new THREE.MeshLambertMaterial({ map: delinTex, side: THREE.DoubleSide }), delin.length / 3, k => { const x = delin[k * 3], z = delin[k * 3 + 1]; dummy.position.set(x, groundY(x, z) - 0.02, z); dummy.rotation.set(0, delin[k * 3 + 2], 0); });
+            inst(delinGeo, new THREE.MeshLambertMaterial({ map: delinTex, side: THREE.DoubleSide }), delin.length / 3, k => { const x = delin[k * 3], z = delin[k * 3 + 1]; dummy.position.set(x, groundY(x, z) - 0.02, z); dummy.rotation.set(0, delin[k * 3 + 2], 0); }, false, 1500);
             const chevTex = makeTex(128, 160, (g, w, h) => {
                 g.fillStyle = '#111'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2c417'; g.fillRect(6, 6, w - 12, h - 12);
                 g.fillStyle = '#111'; g.beginPath(); g.moveTo(28, 22); g.lineTo(64, 22); g.lineTo(104, 80); g.lineTo(64, 138); g.lineTo(28, 138); g.lineTo(68, 80); g.closePath(); g.fill();
             }, 0, 0, true);
             const chevFill = k => { const x = chev[k * 3], z = chev[k * 3 + 1]; dummy.position.set(x, groundY(x, z) - 0.02, z); dummy.rotation.set(0, chev[k * 3 + 2], 0); };
-            inst(new THREE.PlaneGeometry(0.75, 0.94).applyMatrix4(MX(0, 1.55, 0)), new THREE.MeshLambertMaterial({ map: chevTex, side: THREE.DoubleSide }), chev.length / 3, chevFill);
-            inst(new THREE.BoxGeometry(0.07, 1.2, 0.07).applyMatrix4(MX(0, 0.6, -0.04)), steelMat, chev.length / 3, chevFill);
+            inst(new THREE.PlaneGeometry(0.75, 0.94).applyMatrix4(MX(0, 1.55, 0)), new THREE.MeshLambertMaterial({ map: chevTex, side: THREE.DoubleSide }), chev.length / 3, chevFill, false, 1500);
+            inst(new THREE.BoxGeometry(0.07, 1.2, 0.07).applyMatrix4(MX(0, 0.6, -0.04)), steelMat, chev.length / 3, chevFill, false, 1500);
 
             // --- Planques : garage industriel en bardage métallique, rideau levé sur un atelier éclairé ---
             const T = (w, h, draw) => makeTex(w, h, draw, 0, 0, true);
@@ -5099,7 +5160,7 @@
                     g.setIndex(base.index); g.boundingSphere = bSphere;
                     const vr = new Float32Array(count), im = new THREE.InstancedMesh(g, treeMat, count);
                     g.setAttribute('aVar', new THREE.InstancedBufferAttribute(vr, 1));
-                    im.position.set(ox, 0, oz);
+                    im.position.set(ox, 0, oz); im.frustumCulled = true;   // bloc de 512 m trié hors champ (sphère bSphere)
                     return { im, vr, k: 0 };
                 };
                 const hi = mk(hiGeo, n), lo = nLo ? mk(loGeo, nLo) : null;
@@ -5212,10 +5273,12 @@
             scene.add(tuftMesh);
             // Mêmes formules que le shader du terrain : densité (pas d'herbe sur la terre battue) et teinte
             const sm = (a, b, v) => sstep(a, b, v), mixv = (a, b, t) => a + (b - a) * t;
+            let tuftBud = 0;   // dalles nouvelles calculées par image (le reste attend l'image suivante : pas d'à-coup à grande vitesse)
             const tuftTile = (tx, tz) => {
                 const key = (tx + 1000) * 4000 + tz + 1000;
                 let T = tuftCache.get(key);
                 if(T) return T;
+                if(tuftBud-- <= 0) return null;
                 let sd = Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ 0x5bd1e995;
                 const r = () => { sd = sd + 0x6D2B79F5 | 0; let q = Math.imul(sd ^ sd >>> 15, 1 | sd); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; };
                 const m = new Float32Array(TCAP * 16), c = new Float32Array(TCAP * 3);
@@ -5253,15 +5316,20 @@
                 return T;
             };
             let tuftKey = '';
+            const tuftOrd = [];   // dalles voisines, de la plus proche à la plus éloignée
+            for(let dz = -TR; dz <= TR; dz++) for(let dx = -TR; dx <= TR; dx++) tuftOrd.push([dx, dz]);
+            tuftOrd.sort((a, b) => (a[0] * a[0] + a[1] * a[1]) - (b[0] * b[0] + b[1] * b[1]));
             if(SET.grass) updateTufts = () => {
                 const tx = Math.floor(PL.x / TT), tz = Math.floor(PL.z / TT), key = tx + ':' + tz;
                 if(key === tuftKey) return;
                 tuftKey = key;
+                tuftBud = tuftCache.size ? 2 : 1e9;   // au départ, tout d'un coup
                 const qR = Q.R, qi = Q.i, qd = Q.d, qdist = Q.dist;   // la recherche de route sert aussi à la conduite : on la rend intacte
                 const im = tuftMesh.instanceMatrix.array, ic = tuftMesh.instanceColor.array;
                 let n = 0;
-                for(let dz = -TR; dz <= TR; dz++) for(let dx = -TR; dx <= TR; dx++) {
+                for(const [dx, dz] of tuftOrd) {
                     const T = tuftTile(tx + dx, tz + dz);
+                    if(!T) { tuftKey = ''; continue; }   // pas encore calculée : on réessaie à l'image suivante
                     im.set(T.m.subarray(0, T.n * 16), n * 16); ic.set(T.c.subarray(0, T.n * 3), n * 3); n += T.n;
                 }
                 Q.R = qR; Q.i = qi; Q.d = qd; Q.dist = qdist;
@@ -5445,6 +5513,7 @@
                     wheels.push({ piv, w, front: ai === 0 });
                 }));
                 m.rotation.order = 'YXZ';
+                m.userData.dyn = true;   // voiture mobile : jamais figée
                 scene.add(m);
                 const t = Object.assign({ m, body, wheels, T, R: null, p: 0, dir: 1, lat: 3, v: 25, v0: 25, stun: 0, nm: 0, x: 0, z: 0, fx: 0, fz: -1,
                     spin: 0, yaw: 0, ya: 0, sP: 0, sPv: 0, sR: 0, sRv: 0, vPrev: 25, ready: false, col: c, met }, extra || {});
@@ -5621,15 +5690,16 @@
             mg.putImageData(im, 0, 0);
             // Ville 3D : sol de la ville (clair) puis emprise de ses immeubles (cellules de 4 m relevées dans le modèle)
             if(modelCity) {
-                const quad = (lx, lz, sz) => { [[lx, lz], [lx + sz, lz], [lx + sz, lz + sz], [lx, lz + sz]].map(p => mToW(modelCity, p[0], p[1])).forEach((p, k) => k ? mg.lineTo(p[0], p[1]) : mg.moveTo(p[0], p[1])); mg.closePath(); };
+                // cellules dessinées directement dans le repère du modèle (bien plus rapide qu'un seul chemin de milliers de carrés)
+                const quad = (lx, lz, sz) => mg.fillRect(lx, lz, sz, sz);
                 mg.save(); mg.scale(MN / (2 * MAP_HALF), MN / (2 * MAP_HALF)); mg.translate(MAP_HALF, MAP_HALF);
-                mg.fillStyle = '#d2ccc0'; mg.beginPath();
+                mg.transform(modelCity.c, -modelCity.s, modelCity.s, modelCity.c, modelCity.tx, modelCity.tz);
+                mg.fillStyle = '#d2ccc0';
                 for(let j = 0; j < VG.h; j++) for(let i = 0; i < VG.w; i++) if(VG.in[j * VG.w + i]) quad(VG.x0 + i * 8, VG.z0 + j * 8, 8.6);
                 for(let j = 0; j < VHOLE.h; j++) for(let i = 0; i < VHOLE.w; i++) if(!isNaN(VHOLE.hg[j * VHOLE.w + i])) quad(VHOLE.x0 + i * 4, VHOLE.z0 + j * 4, 4.4);
-                mg.fill();
-                mg.fillStyle = '#a39a8b'; mg.beginPath();
+                mg.fillStyle = '#a39a8b';
                 for(let j = 0; j < VBLD.h; j++) for(let i = 0; i < VBLD.w; i++) { const o = j * VBLD.w + i; if(VBLD.bits[o >> 3] >> (o & 7) & 1) quad(VBLD.x0 + i * 4, VBLD.z0 + j * 4, 4.3); }
-                mg.fill(); mg.restore();
+                mg.restore();
             }
             // Villes : sol clair, emprise des immeubles (plus sombre pour les tours)
             mg.save(); mg.scale(MN / (2 * MAP_HALF), MN / (2 * MAP_HALF)); mg.translate(MAP_HALF, MAP_HALF);
@@ -6227,16 +6297,20 @@
             sky.position.set(PL.x, 0, PL.z);
             sunLight.position.set(PL.x + SUN_OFFSET.x, PL.y + SUN_OFFSET.y, PL.z + SUN_OFFSET.z);
             sunLight.target.position.set(PL.x, PL.y, PL.z);
+            for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2; }
             for(const c of cactusChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 1300 * 1300; }
             for(const c of treeChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz; c.hi.visible = d2 < 810000; if(c.lo) c.lo.visible = d2 >= 810000 && d2 < 3300 * 3300; }
-            let tBud = 2;   // dalles fines calculées par image (sans limite sous la voiture)
+            let tBud = 1;   // dalles fines calculées par image (une seule : pas d’à-coup ; sans limite à moins de 1 km)
             for(const c of terrChunks) {
                 const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, lv = d2 < 2250000 ? 0 : d2 < 11560000 ? 1 : 2;
                 if(!c.ms[lv] && (d2 < 1000000 || tBud-- > 0)) c.ms[lv] = c.mk(lv);
                 let sh = lv; while(!c.ms[sh]) sh++;
+                c.sh = sh;
                 for(let k = 0; k < 3; k++) if(c.ms[k]) c.ms[k].visible = k === sh;
             }
-            for(const c of roadChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, near = dx * dx + dz * dz < 640000; c.hi.visible = near; c.lo.visible = !near; }
+            for(const G of terrGroups) { const all = G.mem.every(c => c.sh === 2); G.m.visible = all; if(all) for(const c of G.mem) c.ms[2].visible = false; }
+            // routes : version fine à moins de 800 m, allégée jusqu'à 6,5 km (au-delà, la brume les cache)
+            for(const c of roadChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, near = d2 < 640000; c.hi.visible = near; c.lo.visible = !near && d2 < c.far2; }
             for(const h of sites) if(h.grp) { const dx = h.bx - PL.x, dz = h.bz - PL.z; h.grp.visible = dx * dx + dz * dz < 1800 * 1800; }
             for(const C of cities) if(C.palms) { const v = Math.hypot(C.x - PL.x, C.z - PL.z) < C.half * 4 + 900; C.palms[0].visible = C.palms[1].visible = v; }
             if(modelCity && modelCity.grp) modelCity.grp.visible = Math.hypot(modelCity.x - PL.x, modelCity.z - PL.z) < 4200;
@@ -6903,7 +6977,10 @@
                 f.textContent = 'Chargement du territoire…';
                 setTimeout(() => {
                     $('lobby').style.display = 'none';
+                    const before = new Set(scene.children);
                     buildWorld();
+                    // Décor fixe (terrain, routes, arbres, planques, mobilier) : matrices calculées une fois pour toutes
+                    scene.children.forEach(o => { if(!before.has(o) && !o.userData.dyn) freezeObj(o); });
                     PERF = perfOf();
                     // Départ dans une planque tirée au hasard (jamais deux fois de suite la même)
                     let last = -1;
@@ -8097,6 +8174,7 @@
             const dt = Math.min(clock.getDelta(), 0.05);
             pollPad(dt);
             if(!gameActive) return;   // le garage couvre l'écran : inutile de dessiner le monde
+            if(!PHOTO.on && !paused) dynRes(dt);
             if(PHOTO.on) { photoStep(dt); updateAudio(dt); return; }
             if(paused) { if(mapOpen) drawBigMap(dt); updateAudio(dt); return; }
             time += dt;
