@@ -1197,6 +1197,46 @@
         scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
         scene.matrixAutoUpdate = false;   // la scène elle-même ne bouge jamais
         // Objet fixe : plus de recalcul de matrice à chaque image (les objets mobiles gardent matrixAutoUpdate)
+        // Fusion de géométries de mêmes attributs (avec ou sans index) en une seule
+        function mergeG(list) {
+            const names = Object.keys(list[0].attributes), out = new THREE.BufferGeometry(), idx = [], indexed = !!list[0].index;
+            let base = 0;
+            names.forEach(n => {
+                const it = list[0].attributes[n].itemSize, tot = list.reduce((a, g) => a + g.attributes[n].array.length, 0), arr = new Float32Array(tot);
+                let o = 0; list.forEach(g => { arr.set(g.attributes[n].array, o); o += g.attributes[n].array.length; });
+                out.setAttribute(n, new THREE.BufferAttribute(arr, it));
+            });
+            if(indexed) { list.forEach(g => { const ia = g.index.array; for(let k = 0; k < ia.length; k++) idx.push(ia[k] + base); base += g.attributes.position.count; }); out.setIndex(idx); }
+            list.forEach(g => g.dispose());
+            return out;
+        }
+        // Décor fixe : les maillages simples de même matière (trottoirs, bordures, immeubles, parvis, lacs…) sont fusionnés par carré de 1 km
+        function mergeStatic(before) {
+            const skip = new Set();
+            terrChunks.forEach(c => c.ms.forEach(m => m && skip.add(m))); terrGroups.forEach(G => skip.add(G.m));
+            roadChunks.forEach(c => { c.his.forEach(h => skip.add(h)); skip.add(c.lo); });
+            const groups = new Map();
+            scene.children.forEach(o => {
+                if(before.has(o) || skip.has(o) || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length || !o.visible || o.userData.dyn || Array.isArray(o.material)) return;
+                const g = o.geometry; if(!g.attributes.position || g.morphAttributes.position) return;
+                o.updateMatrixWorld(true);
+                if(!g.boundingSphere) g.computeBoundingSphere();
+                const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+                const key = [o.material.uuid, Math.floor(c.x / 1024), Math.floor(c.z / 1024), o.castShadow, o.receiveShadow, o.frustumCulled, o.renderOrder, !!g.index, Object.keys(g.attributes).sort().join()].join('|');
+                let L = groups.get(key); if(!L) groups.set(key, L = []); L.push(o);
+            });
+            let n0 = 0, n1 = 0;
+            groups.forEach(L => {
+                if(L.length < 2) return;
+                const names = Object.keys(L[0].geometry.attributes);
+                const geos = L.map(o => { const g = new THREE.BufferGeometry(); names.forEach(a => g.setAttribute(a, o.geometry.attributes[a].clone())); if(o.geometry.index) g.setIndex(o.geometry.index.clone()); g.applyMatrix4(o.matrixWorld); return g; });
+                const m = new THREE.Mesh(mergeG(geos), L[0].material);
+                m.castShadow = L[0].castShadow; m.receiveShadow = L[0].receiveShadow; m.frustumCulled = L[0].frustumCulled; m.renderOrder = L[0].renderOrder;
+                L.forEach(o => scene.remove(o));
+                scene.add(m); n0 += L.length; n1++;
+            });
+            console.log('Décor fusionné : ' + n0 + ' maillages → ' + n1);
+        }
         const freezeObj = (o) => { o.traverse(q => { q.updateMatrix(); q.matrixAutoUpdate = false; }); o.updateMatrixWorld(true); };
         const glv = (a) => 'vec3(' + a.map(v => v.toFixed(4)).join(', ') + ')';
         THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n#endif';
@@ -1209,7 +1249,7 @@
 
         const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 34000);
         camera.position.set(0, 6, 14);
-        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });   // l'antialiasing est fait dans la cible de rendu multiéchantillonnée (FX.rt) : inutile en double sur le canvas
         const PR_MAX = Math.min(window.devicePixelRatio || 1, 1.75);
         renderer.setPixelRatio(PR_MAX);
         // Résolution dynamique : si les images arrivent trop lentement, le rendu se fait un peu moins fin (jusqu'à 55 %), puis remonte
@@ -1301,11 +1341,18 @@
             FX.b.push(new THREE.WebGLRenderTarget(Math.ceil(W / 2), Math.ceil(H / 2), lo));
             for(const k of [4, 8, 16]) for(let q = 0; q < 2; q++) FX.b.push(new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), lo));
         }
+        const fxCopy = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null } }, vertexShader: FX_VERT, depthTest: false, depthWrite: false,
+            fragmentShader: 'uniform sampler2D tSrc; varying vec2 vUv; void main() { gl_FragColor = texture2D(tSrc, vUv); }' });
         function fxPass(mat, dst) { fxQuad.material = mat; renderer.setRenderTarget(dst); renderer.render(fxScene, fxCam); }
         // Rendu d'une image : directement à l'écran si les effets sont désactivés
         function renderFrame(sc, cam, calm) {
-            if(!SET.fx) { renderer.setRenderTarget(null); renderer.render(sc, cam); return; }
             fxTargets();
+            if(!SET.fx) {   // sans effets : rendu antialiasé dans FX.rt, puis simple copie à l'écran
+                renderer.setRenderTarget(FX.rt); renderer.render(sc, cam);
+                const tm0 = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+                fxCopy.uniforms.tSrc.value = FX.rt.texture; fxPass(fxCopy, null);
+                renderer.toneMapping = tm0; return;
+            }
             const tm = renderer.toneMapping;
             renderer.setRenderTarget(FX.rt); renderer.render(sc, cam);
             fxBright.uniforms.tSrc.value = FX.rt.texture; fxPass(fxBright, FX.b[0]);
@@ -4328,6 +4375,7 @@
                     scene.add(m);
                     return m;
                 };
+                const rc0 = roadChunks.length;
                 for(let r0 = 0; r0 < rows - 1; r0 += RC) {
                     const r1 = Math.min(rows - 1, r0 + RC), mid = (r0 + r1) >> 1;
                     const hi = ribbon(r0, r1, 1), lo = ribbon(r0, r1, 4);
@@ -4397,6 +4445,18 @@
                         lg.setAttribute('position', new THREE.Float32BufferAttribute(rpL, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(rnL, 3));
                         const lm = new THREE.Mesh(lg, railLoMat); lo.add(lm);
                     }
+                }
+                // Version allégée regroupée par 4 tronçons (≈ 1,5 km) : 2 dessins au lieu de 8 pour une route lointaine
+                const mine = roadChunks.splice(rc0);
+                for(let q = 0; q < mine.length; q += 4) {
+                    const part = mine.slice(q, q + 4), rib = [], rl = [];
+                    part.forEach(c => { rib.push(c.lo.geometry); c.lo.children.forEach(ch => rl.push(ch.geometry)); scene.remove(c.lo); });
+                    const lo = new THREE.Mesh(mergeG(rib), part[0].lo.material);
+                    if(rl.length) lo.add(new THREE.Mesh(mergeG(rl), railLoMat));
+                    scene.add(lo);
+                    let cx = 0, cz = 0; part.forEach(c => { cx += c.cx; cz += c.cz; }); cx /= part.length; cz /= part.length;
+                    let rad = 0; part.forEach(c => { rad = Math.max(rad, Math.hypot(c.cx - cx, c.cz - cz)); });
+                    roadChunks.push({ his: part.map(c => c.hi), lo, cx, cz, near2: (800 + rad + 200) ** 2, far2: Math.max(...part.map(c => c.far2)) });
                 }
                 // Mobilier : lampadaires sur la rocade, poteaux et fils électriques, balises, chevrons dans les virages serrés
                 let prevPole = null;
@@ -6310,7 +6370,7 @@
             }
             for(const G of terrGroups) { const all = G.mem.every(c => c.sh === 2); G.m.visible = all; if(all) for(const c of G.mem) c.ms[2].visible = false; }
             // routes : version fine à moins de 800 m, allégée jusqu'à 6,5 km (au-delà, la brume les cache)
-            for(const c of roadChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, near = d2 < 640000; c.hi.visible = near; c.lo.visible = !near && d2 < c.far2; }
+            for(const c of roadChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, near = d2 < c.near2; for(const h of c.his) h.visible = near; c.lo.visible = !near && d2 < c.far2; }
             for(const h of sites) if(h.grp) { const dx = h.bx - PL.x, dz = h.bz - PL.z; h.grp.visible = dx * dx + dz * dz < 1800 * 1800; }
             for(const C of cities) if(C.palms) { const v = Math.hypot(C.x - PL.x, C.z - PL.z) < C.half * 4 + 900; C.palms[0].visible = C.palms[1].visible = v; }
             if(modelCity && modelCity.grp) modelCity.grp.visible = Math.hypot(modelCity.x - PL.x, modelCity.z - PL.z) < 4200;
@@ -6979,6 +7039,7 @@
                     $('lobby').style.display = 'none';
                     const before = new Set(scene.children);
                     buildWorld();
+                    mergeStatic(before);
                     // Décor fixe (terrain, routes, arbres, planques, mobilier) : matrices calculées une fois pour toutes
                     scene.children.forEach(o => { if(!before.has(o) && !o.userData.dyn) freezeObj(o); });
                     PERF = perfOf();

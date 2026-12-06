@@ -111,6 +111,8 @@ Dans le script de `index.html` :
 - Terrain lointain regroupé par blocs de 4 × 4 dalles ; routes masquées au-delà de 6,5 km (12 km en altitude), là où la brume les cache.
 - Glissières, poteaux, lampadaires, poteaux électriques et balises découpés en blocs de 1 km, triés hors champ et masqués au loin.
 - Terrain fin et herbe 3D calculés petit à petit pendant la conduite (pas d'à-coup à grande vitesse).
+- Routes lointaines fusionnées par 4 tronçons (≈ 1,5 km) avec leurs glissières ; maillages fixes de même matière (trottoirs, bordures, immeubles, parvis, lacs) fusionnés par carré de 1 km (`mergeStatic`).
+- Antialiasing fait une seule fois, dans la cible de rendu multiéchantillonnée (aussi quand les effets visuels sont désactivés).
 - Résolution dynamique : sous 49 images/s, le rendu devient un peu moins fin (jusqu'à 55 %), puis remonte (`dynRes`).
 - Chargement plus rapide : cache des hauteurs du terrain, mini-carte de la ville dessinée plus vite, pas d'attente sur la compilation des shaders.
 
