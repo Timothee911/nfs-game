@@ -15,7 +15,7 @@ Tu travailles sur mon jeu de voiture en monde ouvert (dépôt `timothee911/nfs-g
 - Écris l'interface et les commentaires en français.
 - Ne mets en ligne sur `main` que si je te le demande.
 
-## Étape 1 : la piste
+## Étape 1 : la piste (faite, sauf quelques raccords de la ville 3D)
 
 Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGround`, suspension dans `stepPlayer`). Ne reviens pas en arrière.
 
@@ -23,7 +23,7 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Marquages nets de près comme de loin, qui ne clignotent pas : lignes, flèches, passages piétons, lignes de stop aux carrefours.
 - Carrefours propres : pas de routes qui se chevauchent, de lignes qui se croisent ou de surface qui scintille.
 - Bords de route : accotement en gravier fondu dans l'herbe, bordures en ville, glissières continues avec des extrémités finies.
-- Dans la ville 3D, supprime les marches de 10 à 60 cm entre les rues du modèle et le terrain (rues n° 187 à 192, raccords n° 195 à 199).
+- **Reste à faire :** dans la ville 3D, les raccords des rues n° 187 à 192 avec le modèle (rampes en place, mais trottoirs et terrain encore irréguliers autour, surtout rue n° 187).
 - Garde des virages lisibles à grande vitesse : panneaux de virage, balises, réflecteurs la nuit.
 
 ## Étape 2 : montagnes et dénivelés
