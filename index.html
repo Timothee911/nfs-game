@@ -2901,27 +2901,50 @@
             }
             return h;
         }
-        const MCORR = new Map();   // cellules de 32 m → [x, z, hauteur du lit de la route]… (routes de col, un point tous les 8 m)
+        const MCORR = new Map();   // cellules de 32 m → [x, z, hauteur du lit de la route, numéro de route, échantillon]… (routes de col, un point tous les 8 m)
         const MC_BED = 14, MC_L = 100;   // lit plat jusqu'à 14 m de l'axe, puis raccord au relief sur 100 m
         const MC_N = 1024, MNEAR = new Uint8Array(MC_N * MC_N);   // cellules de 32 m à moins de 4 cellules d'un point de MCORR (test rapide)
+        const MC_R = new Int32Array(8), MC_I = new Int32Array(8), MC_D = new Float64Array(8);   // routes proches du point étudié (numéro, échantillon, distance²)
         function mcorrAt(x, z, h) {
             const cx = Math.floor(x / 32), cz = Math.floor(z / 32), rr = MC_BED + MC_L, rr2 = rr * rr, gi = cx + MC_N / 2, gj = cz + MC_N / 2;
             if(gi < 0 || gj < 0 || gi >= MC_N || gj >= MC_N || !MNEAR[gj * MC_N + gi]) return h;
-            let d0 = 1e18, sw = 0, sy = 0;
+            let d0 = 1e18, sw = 0, sy = 0, nr = 0;
             for(let a = -4; a <= 4; a++) for(let b = -4; b <= 4; b++) {
                 const L = MCORR.get((cx + a) * 4096 + cz + b);
                 if(!L) continue;
-                for(let k = 0; k < L.length; k += 3) {
+                for(let k = 0; k < L.length; k += 5) {
                     const dx = x - L[k], dz = z - L[k + 1], d2 = dx * dx + dz * dz;
                     if(d2 > rr2) continue;
                     if(d2 < d0) d0 = d2;
+                    if(d2 < 900) {   // route toute proche : on retient son point le plus proche
+                        let q = 0; while(q < nr && MC_R[q] !== L[k + 3]) q++;
+                        if(q === nr && nr < 8) { nr++; MC_R[q] = L[k + 3]; MC_D[q] = 1e18; }
+                        if(q < nr && d2 < MC_D[q]) { MC_D[q] = d2; MC_I[q] = L[k + 4]; }
+                    }
                     const e = Math.max(0, Math.sqrt(d2) - MC_BED) + 1, w = 1 / (e * e * Math.sqrt(e));
                     sw += w; sy += w * L[k + 2];
                 }
             }
             if(!sw) return h;
+            // Sur la chaussée et ses abords : hauteur lue sur le profil de la route, à l'endroit exact (projection sur l'axe).
+            // La moyenne des points voisins, elle, change chaque fois qu'un point entre ou sort du lit : la piste ondulait tous les 8 m.
+            let y = sy / sw, ps = 0, py = 0, pd = 1e18;
+            for(let q = 0; q < nr; q++) {
+                const R = roads[MC_R[q]], i0 = MC_I[q], a = Math.max(0, i0 - 2), b = Math.min(R.px.length - 1, i0 + 2);
+                let bd = 1e18, by = 0;
+                for(let i = a; i < b; i++) {
+                    // position entre les deux échantillons, mesurée le long de la direction de la route : reste régulière dans les virages
+                    const u = (x - R.px[i]) * R.tx[i] + (z - R.pz[i]) * R.tz[i], v = (R.px[i + 1] - x) * R.tx[i + 1] + (R.pz[i + 1] - z) * R.tz[i + 1];
+                    const t = u <= 0 ? 0 : v <= 0 ? 1 : u / (u + v);
+                    const ex = x - R.px[i] - (R.px[i + 1] - R.px[i]) * t, ez = z - R.pz[i] - (R.pz[i + 1] - R.pz[i]) * t, d2 = ex * ex + ez * ez;
+                    if(d2 < bd) { bd = d2; by = R.prof[i] + (R.prof[i + 1] - R.prof[i]) * t; }
+                }
+                const w = 1 / ((bd + 4) * (bd + 4)) * (1 - sstep(20, 26, Math.sqrt(bd)));
+                ps += w; py += w * by; if(bd < pd) pd = bd;
+            }
+            if(ps > 0) y += (py / ps - y) * (1 - sstep(12, 20, Math.sqrt(pd)));
             const w = 1 - sstep(MC_BED, MC_BED + MC_L, Math.sqrt(d0));
-            return h + (sy / sw - h) * w;
+            return h + (y - h) * w;
         }
         const forestAt = (x, z) => sstep(0.44, 0.60, vnoise(x / 380, z / 380 + 3)) * (vnoise(x / 150, z / 150 + 9) < 0.22 ? 0.25 : 1);
         // Forêts : épaisses dans la zone de forêt, par taches de résineux dans la montagne (rien au-dessus de 600 m : roche, puis neige), absentes du désert
@@ -3176,13 +3199,19 @@
         // CORR (déclaré avec les villes) : cellules de 32 m → [x, z, hauteur, demi-largeur]…
         function corrAt(x, z, h) {
             const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
-            let best = 1e18, y = 0, hw = 6;
+            let best = 1e18, sw = 0, sy = 0, sh = 0;
             for(let a = -2; a <= 2; a++) for(let b = -2; b <= 2; b++) {
                 const L = CORR.get((cx + a) * 4096 + cz + b);
                 if(!L) continue;
-                for(let k = 0; k < L.length; k += 4) { const dx = x - L[k], dz = z - L[k + 1], d2 = dx * dx + dz * dz; if(d2 < best) { best = d2; y = L[k + 2]; hw = L[k + 3]; } }
+                for(let k = 0; k < L.length; k += 4) {   // moyenne des points voisins (poids en cloche, 5 m) : hauteur continue, sans marche entre deux points
+                    const dx = x - L[k], dz = z - L[k + 1], d2 = dx * dx + dz * dz;
+                    if(d2 < best) { const f = Math.exp((d2 - best) / 50); sw *= f; sy *= f; sh *= f; best = d2; }
+                    const w = Math.exp((best - d2) / 50);
+                    sw += w; sy += w * L[k + 2]; sh += w * L[k + 3];
+                }
             }
             if(best > 1e9) return h;
+            const y = sy / sw, hw = sh / sw;
             const w = 1 - sstep(hw + 2, hw + 55, Math.sqrt(best));
             return w > 0 ? h + (y - h) * w : h;
         }
@@ -3290,13 +3319,15 @@
                     for(let i = n - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - gmax, y[i + 1] + gmax);
                 }
                 y[0] = h0; y[n - 1] = h1;
-                const y2 = new Float32Array(n); gauss(y, y2, 3, n);
-                for(let i = 0; i < n; i++) { const e = Math.min(i, n - 1 - i); y[i] = e < 3 ? y[i] : y2[i]; }
+                const y2 = new Float32Array(n); gauss(y, y2, Math.min(9, n / 6), n);   // sommets et creux arrondis : pas de bosse sèche à grande vitesse
+                // aux deux bouts : hauteur exacte du carrefour, rejointe en douceur et à plat (pas de cassure de pente)
+                const fd = Math.min(40, (n - 1) / 2), c0 = h0 - y2[0], c1 = h1 - y2[n - 1];
+                for(let i = 0; i < n; i++) y[i] = y2[i] + c0 * (1 - sstep(0, fd, i)) + c1 * (1 - sstep(0, fd, n - 1 - i));
                 R.prof = y;
                 for(let i = 0; i < n; i += 2) {
                     cutMax = Math.max(cutMax, Math.abs(y[i] - hn[i]));
                     const x = R.px[i], z = R.pz[i], k = Math.floor(x / 32) * 4096 + Math.floor(z / 32);
-                    let L = MCORR.get(k); if(!L) MCORR.set(k, L = []); L.push(x, z, y[i]);
+                    let L = MCORR.get(k); if(!L) MCORR.set(k, L = []); L.push(x, z, y[i], R.idx, i);
                     const ci = Math.floor(x / 32) + MC_N / 2, cj = Math.floor(z / 32) + MC_N / 2;
                     for(let b = -4; b <= 4; b++) for(let a = -4; a <= 4; a++) { const gi = ci + a, gj = cj + b; if(gi >= 0 && gj >= 0 && gi < MC_N && gj < MC_N) MNEAR[gj * MC_N + gi] = 1; }
                 }
@@ -3316,7 +3347,7 @@
                 a.push(gR.length); gR.push(R); gI.push(i);
             }
         });
-        const Q = { R: null, i: 0, d: 1e9, dist: 1e9 };  // d : écart latéral signé (positif = à droite du sens de la route)
+        const Q = { R: null, i: 0, t: 0, d: 1e9, dist: 1e9 };  // d : écart latéral signé (positif = à droite du sens de la route)
         function roadAt(x, z, skip) {
             let best = 1e18, bg = -1;
             const cx = Math.floor(x / CELL) + 512, cz = Math.floor(z / CELL) + 512;
@@ -3334,6 +3365,7 @@
             const R = gR[bg], i = gI[bg];
             Q.R = R; Q.i = i; Q.dist = Math.sqrt(best);
             Q.d = (x - R.px[i]) * -R.tz[i] + (z - R.pz[i]) * R.tx[i];
+            Q.t = Math.max(-1, Math.min(1, ((x - R.px[i]) * R.tx[i] + (z - R.pz[i]) * R.tz[i]) / R.step));   // position entre deux échantillons
             return Q;
         }
         // Carrefours : pas de glissière, pas d'arbre, pas de poteau à proximité d'une autre route.
@@ -3376,7 +3408,7 @@
             roadAt(x, z);
             let lift = 0;
             if(Q.R) {
-                lift = roadLift(Q.R, Q.i, Q.d);
+                lift = roadLift(Q.R, Q.i, Q.d, Q.t);
                 const sw = Q.R.sw, ad = Math.abs(Q.d);   // trottoir de ville : 14 cm au-dessus de la chaussée
                 if(sw && ad > Q.R.hw + 0.15 && ad < Q.R.hw + 3.4 && (sw[Q.i] & (Q.d > 0 ? 2 : 1))) lift = LIFT + 0.14;
             }
@@ -3556,10 +3588,19 @@
         // (remblai côté aval) ; l'accotement redescend jusqu'au terrain sur 3,5 m
         // Ordre d'empilement des chaussées aux carrefours : petit décalage (au plus 8 cm), sans rapport avec le nombre de routes
         const rZo = (R) => R.zo || 1 + R.idx % 8;
-        function roadLift(R, i, d) {
+        // t (-1 à 1, facultatif) : position entre l'échantillon i et son voisin, pour une hauteur sans marche d'un échantillon à l'autre
+        function roadLift(R, i, d, t) {
             const ad = Math.abs(d), hw = R.hw;
             if(ad >= hw + 3.5) return 0;
-            const e = LIFT + (R.rb ? R.rb[i] + R.rc[i] * clamp(d, -hw, hw) : 0);
+            let b = 0, c = 0;
+            if(R.rb) {
+                b = R.rb[i]; c = R.rc[i];
+                if(t) {
+                    const n = R.closed ? R.n : R.px.length, j = R.closed ? (i + (t > 0 ? 1 : -1) + n) % n : clamp(i + (t > 0 ? 1 : -1), 0, n - 1), u = Math.abs(t);
+                    b += (R.rb[j] - b) * u; c += (R.rc[j] - c) * u;
+                }
+            }
+            const e = LIFT + b + c * clamp(d, -hw, hw);
             return ad <= hw ? e : e * (1 - (ad - hw) / 3.5);
         }
         // Lacs : dans des cuvettes naturelles, loin de toute route
@@ -5385,7 +5426,7 @@
                 if(key === tuftKey) return;
                 tuftKey = key;
                 tuftBud = tuftCache.size ? 2 : 1e9;   // au départ, tout d'un coup
-                const qR = Q.R, qi = Q.i, qd = Q.d, qdist = Q.dist;   // la recherche de route sert aussi à la conduite : on la rend intacte
+                const qR = Q.R, qi = Q.i, qd = Q.d, qdist = Q.dist, qt = Q.t;   // la recherche de route sert aussi à la conduite : on la rend intacte
                 const im = tuftMesh.instanceMatrix.array, ic = tuftMesh.instanceColor.array;
                 let n = 0;
                 for(const [dx, dz] of tuftOrd) {
@@ -5393,7 +5434,7 @@
                     if(!T) { tuftKey = ''; continue; }   // pas encore calculée : on réessaie à l'image suivante
                     im.set(T.m.subarray(0, T.n * 16), n * 16); ic.set(T.c.subarray(0, T.n * 3), n * 3); n += T.n;
                 }
-                Q.R = qR; Q.i = qi; Q.d = qd; Q.dist = qdist;
+                Q.R = qR; Q.i = qi; Q.d = qd; Q.dist = qdist; Q.t = qt;
                 tuftMesh.count = n;
                 tuftMesh.instanceMatrix.needsUpdate = true; tuftMesh.instanceColor.needsUpdate = true;
             };
@@ -5817,7 +5858,7 @@
             PL.x = R.px[i] - R.tz[i] * l; PL.z = R.pz[i] + R.tx[i] * l;
             PL.yaw = Math.atan2(-R.tx[i], -R.tz[i]);
             PL.vx = PL.vz = PL.vf = PL.vl = PL.w = 0; PL.steer = 0; PL.drift = false; PL.dr = false; PL.axS = 0; PL.inside = true;
-            PL.y = groundY(PL.x, PL.z);
+            PL.y = PL.py = groundY(PL.x, PL.z); PL.ppx = PL.x; PL.ppz = PL.z; PL.sv = 0;
             camYaw = PL.yaw; camY = PL.y + 2;
         }
         // Départ dans une planque : sur le parvis, devant la porte du garage, face à la route
@@ -5826,7 +5867,7 @@
             PL.x = H.bx + H.vx * lz; PL.z = H.bz + H.vz * lz;
             PL.yaw = Math.atan2(-H.vx, -H.vz);
             PL.vx = PL.vz = PL.vf = PL.vl = PL.w = 0; PL.steer = 0; PL.drift = false; PL.dr = false; PL.axS = 0; PL.inside = true;
-            PL.y = groundY(PL.x, PL.z);
+            PL.y = PL.py = groundY(PL.x, PL.z); PL.ppx = PL.x; PL.ppz = PL.z; PL.sv = 0;
             camYaw = PL.yaw; camY = PL.y + 2;
         }
         function respawn() {
@@ -5845,7 +5886,8 @@
             const R = Q.R;
             if(!R || Math.abs(Q.d) > R.hw + 1 || yPrev === undefined || !modelCity || !modelCity.fg) return gy;
             const sy = R.gyA ? R.gyA[Math.min(Q.i, R.gyA.length - 1)] : hAt(x, z) + roadLift(R, Q.i, Q.d);
-            return Math.abs(gy - sy) > 0.6 && Math.abs(sy - yPrev) < Math.abs(gy - yPrev) ? sy : gy;
+            // sol du modèle à portée de roue (moins d'1 m) : on y reste, même si le terrain creuse un trou dessous
+            return Math.abs(gy - yPrev) > 1 && Math.abs(gy - sy) > 0.6 && Math.abs(sy - yPrev) < Math.abs(gy - yPrev) ? sy : gy;
         }
         function stepPlayer(dt) {
             const dead = PL.wreck > 0;
@@ -6062,14 +6104,22 @@
             roadAt(PL.x, PL.z);
             const onStreet = Q.R && Math.abs(Q.d) < Q.R.hw - 0.3;   // sur une chaussée (rue de la ville 3D ou route ajoutée) : pas de mur
             if(modelCity && modelCity.fg && !onStreet) modelWalls(modelCity);
-            PL.y = playerGround(PL.x, PL.z, PL.py);
+            let gy = playerGround(PL.x, PL.z, PL.py);
             // Ville 3D : une marche de plus d'un mètre (bord de toit, rebord, mur oublié par la grille) arrête la voiture comme un mur
-            if(modelCity && modelCity.fg && PL.py !== undefined && PL.y - PL.py > 1.0 && Math.hypot(PL.x - PL.ppx, PL.z - PL.ppz) < 5) {
+            if(modelCity && modelCity.fg && PL.py !== undefined && gy - PL.py > 1.0 && Math.hypot(PL.x - PL.ppx, PL.z - PL.ppz) < 5) {
                 const v = Math.hypot(PL.vx, PL.vz), ux = PL.vx / (v || 1), uz = PL.vz / (v || 1);
                 PL.x = PL.ppx; PL.z = PL.ppz; PL.vx *= -0.25; PL.vz *= -0.25; hit(v * 0.6, ux, uz);
-                PL.y = playerGround(PL.x, PL.z, PL.py);
+                gy = playerGround(PL.x, PL.z, PL.py);
             }
-            PL.ppx = PL.x; PL.ppz = PL.z; PL.py = PL.y;
+            // Suspension verticale : la caisse suit le sol à travers un ressort amorti (≈ 2,5 Hz). L'amortisseur suit la vitesse du sol,
+            // donc aucun retard dans une pente régulière ; un petit défaut ou un raccord est absorbé au lieu de faire sauter la voiture.
+            if(PL.py === undefined || Math.abs(gy - PL.py) > 1.5 || Math.hypot(PL.x - PL.ppx, PL.z - PL.ppz) > 5) { PL.y = gy; PL.sv = 0; }   // téléportation : posée directement
+            else {
+                const vg = (gy - PL.py) / Math.max(dt, 1e-4);
+                PL.sv = (PL.sv || 0) + ((PL.py - PL.y) * 256 + (vg - (PL.sv || 0)) * 28.8) * Math.min(dt, 0.033);
+                PL.y = clamp(PL.y + PL.sv * dt, gy - 0.3, gy + 0.3);
+            }
+            PL.ppx = PL.x; PL.ppz = PL.z; PL.py = gy;
         }
 
         // Voie et vitesse selon la route : rues de ville étroites et lentes (40 à 55 km/h), routes du comté rapides
@@ -6117,7 +6167,7 @@
             const cx = t.x + t.fx * zc, cz = t.z + t.fz * zc, sg = t.dir;
             const gA = R.gyA;   // rue de la ville 3D : hauteur réelle de sa chaussée (relevée dans le modèle)
             const H = gA ? (a) => { const q = clamp(t.p + sg * a / R.step, 0, gA.length - 1), k = Math.floor(q), k2 = Math.min(k + 1, gA.length - 1); return gA[k] + (gA[k2] - gA[k]) * (q - k); }
-                : (a, s) => { const x = cx + t.fx * a + rx * s, z = cz + t.fz * a + rz * s; return hAt(x, z) + roadLift(R, i, l + sg * s); };
+                : (a, s) => { const x = cx + t.fx * a + rx * s, z = cz + t.fz * a + rz * s; return hAt(x, z) + roadLift(R, i, l + sg * s, clamp(t.p - i, 0, 1)); };
             const fl = H(hl, -ht), fr = H(hl, ht), rl = H(-hl, -ht), rr = H(-hl, ht);
             const y = (fl + fr + rl + rr) / 4, pitch = Math.atan(((fl + fr) - (rl + rr)) / (4 * hl)), roll = Math.atan(((fr + rr) - (fl + rl)) / (4 * ht));
             const yaw = Math.atan2(-t.fx, -t.fz);
@@ -6414,7 +6464,7 @@
                 }
                 camera.lookAt(camLook);
             }
-            shake = Math.max(shake, Math.max(0, PL.kmh - 240) * 0.00025 + (PL.onRoad ? 0 : Math.min(0.05, spd * 0.002)));
+            shake = Math.max(shake, Math.max(0, PL.kmh - 240) * 0.0001 + (PL.onRoad ? 0 : Math.min(0.05, spd * 0.002)));
             if(shake > 0.002) {
                 camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
                 shake *= Math.pow(0.02, dt);
@@ -7937,7 +7987,7 @@
         const RACE_NAMES = ['Grand Prix des Villes', 'Montée du Col', 'Course des Dunes', 'Rallye de la Forêt'];
         function raceGrid(E) {
             const R = E.R, j0 = 10, lane = R.hw * 0.38, i = E.idx(j0);
-            PL.x = R.px[i] - R.tz[i] * lane; PL.z = R.pz[i] + R.tx[i] * lane; PL.y = groundY(PL.x, PL.z);
+            PL.x = R.px[i] - R.tz[i] * lane; PL.z = R.pz[i] + R.tx[i] * lane; PL.y = PL.py = groundY(PL.x, PL.z); PL.ppx = PL.x; PL.ppz = PL.z; PL.sv = 0;
             EV.hold = [PL.x, PL.z, PL.yaw];
             const lvl = Math.min(pLvl, 8);
             EV.riv = RIVALS.map((t, k) => ({ t, name: RIVAL_NAMES[k], d: (j0 - (k === 0 ? 0 : 3.2)) * R.step, v: 0, lat: k === 1 ? lane : -lane, latT: k === 1 ? lane : -lane, skill: 0.86 + 0.025 * lvl + k * 0.025, done: false, tf: 0 }));
