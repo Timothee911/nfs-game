@@ -56,7 +56,7 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Espacement régulier, ligne qui suit la route et le relief, aucun poteau sur la chaussée, aucun câble qui traverse un arbre ou un immeuble.
 - Lampadaires en ville et aux carrefours, avec une vraie lumière la nuit.
 
-## Étape 6 : villes
+## Étape 6 : villes (faite)
 
 - Immeubles variés en hauteur, en forme et en façade, avec rez-de-chaussée, vitrines, enseignes inventées, balcons et toits équipés.
 - Façades nettes : les textures actuelles sont floues et étirées de près.
