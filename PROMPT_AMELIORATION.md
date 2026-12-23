@@ -74,7 +74,7 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Caméra douce, sans tremblement, qui recule un peu avec la vitesse et ne traverse jamais un mur ou le sol.
 - Fumée de pneus, traces au sol, poussière hors route, projections d'eau et étincelles.
 
-## Étape 8 : bruit de ma voiture
+## Étape 8 : bruit de ma voiture (faite)
 
 Reprends le son du moteur (`startAudio`, `updateAudio`, `playStarter`).
 
