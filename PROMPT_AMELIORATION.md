@@ -34,9 +34,7 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Talus naturels là où la route coupe la montagne : paroi rocheuse côté montagne, mur ou glissière côté vide.
 - Horizon profond : plusieurs plans de montagnes, brume légère avec la distance, aucun bord de carte visible.
 
-## Étape 3 : arbres
-
-Les sapins ressemblent aujourd'hui à des étages empilés. Refais-les (`paintTreeAtlas`, `crossGeo`, `plant`).
+## Étape 3 : arbres (faite)
 
 - Au moins 4 espèces avec 3 variantes chacune : sapin, pin, feuillu, palmier, plus un arbuste sec pour le désert.
 - Tronc et branches visibles de près, silhouette irrégulière, feuillage détaillé, couleurs, tailles et inclinaisons variées.
