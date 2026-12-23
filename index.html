@@ -2851,6 +2851,8 @@
         const lakes = [], cities = [], CORR = new Map();   // CORR : terrain retaillé sous les routes de raccordement de la ville 3D
         function hills(x, z) { return 34 * Math.sin(x / 640 + 0.7) * Math.cos(z / 700 - 0.4) + 10 * Math.sin(x / 300 + 0.7) * Math.cos(z / 340 - 0.4) + 6 * Math.sin((x + z) / 210 + 2) + 4 * Math.cos((x - z) / 170 + 1); }
         function ridged(x, z, oct = 6) {   // bruit « à crêtes » : arêtes vives et vallées, comme un vrai massif
+            const wx = (vnoise(x / 1700 + 31, z / 1700) - 0.5) * 900, wz = (vnoise(x / 1700, z / 1700 + 47) - 0.5) * 900;   // crêtes sinueuses, vallées en V
+            x += wx; z += wz;
             let a = 1, f = 1 / 4300, s = 0, w = 1;
             for(let o = 0; o < oct; o++) { let n = 1 - Math.abs(vnoise(x * f + o * 17.3, z * f + o * 5.1) * 2 - 1); n *= n; s += n * a * w; w = clamp(n * 1.7, 0, 1); a *= 0.5; f *= 2.07; }
             return s / 1.6;
@@ -2884,6 +2886,22 @@
             if(MCORR.size) h = mcorrAt(x, z, h);
             return h;
         }
+        // Distance à la route la plus proche (grille de 64 m, plafonnée à 1 200 m) : les massifs s'élèvent à partir des routes, qui passent dans les vallées
+        const RD_C = 64, RD_N = 480, RD = new Float32Array(RD_N * RD_N).fill(1200);
+        function buildRoadDist() {
+            const D = RD_C, G = D * Math.SQRT2;
+            IMG_ROADS.forEach(R => { for(let i = 0; i < R.px.length; i += 4) { const a = Math.floor(R.px[i] / D) + RD_N / 2, b = Math.floor(R.pz[i] / D) + RD_N / 2;
+                for(let v = -1; v <= 1; v++) for(let u = -1; u <= 1; u++) { const p = a + u, q = b + v; if(p < 0 || q < 0 || p >= RD_N || q >= RD_N) continue; const e = Math.hypot((p - RD_N / 2 + 0.5) * D - R.px[i], (q - RD_N / 2 + 0.5) * D - R.pz[i]), o = q * RD_N + p; if(e < RD[o]) RD[o] = e; } } });
+            const N = RD_N;
+            for(let j = 1; j < N; j++) for(let i = 1; i < N - 1; i++) { const o = j * N + i; RD[o] = Math.min(RD[o], RD[o - 1] + D, RD[o - N] + D, RD[o - N - 1] + G, RD[o - N + 1] + G); }
+            for(let j = N - 2; j >= 0; j--) for(let i = N - 2; i > 0; i--) { const o = j * N + i; RD[o] = Math.min(RD[o], RD[o + 1] + D, RD[o + N] + D, RD[o + N + 1] + G, RD[o + N - 1] + G); }
+        }
+        function roadDist(x, z) {
+            const u = x / RD_C + RD_N / 2 - 0.5, v = z / RD_C + RD_N / 2 - 0.5, i = Math.floor(u), j = Math.floor(v);
+            if(i < 0 || j < 0 || i >= RD_N - 1 || j >= RD_N - 1) return 1200;
+            const fu = u - i, fv = v - j, o = j * RD_N + i;
+            return (RD[o] * (1 - fu) + RD[o + 1] * fu) * (1 - fv) + (RD[o + RD_N] * (1 - fu) + RD[o + RD_N + 1] * fu) * fv;
+        }
         // Relief des zones : dunes dans le désert, ondulations dans la forêt, contreforts dès le bord du comté (surtout dans la zone de montagne),
         // puis la haute chaîne au-delà du contour du territoire (là où l'on ne roule plus).
         // Les routes de col sont posées sur un profil en long régulier : le terrain est retaillé autour (MCORR, plus bas).
@@ -2893,9 +2911,12 @@
             if(wD > 0.005) h += wD * (11 * Math.sin(x / 210 + 1.3 + 2.2 * vnoise(x / 700, z / 700)) * Math.cos(z / 260 - 0.6 + 2 * vnoise(x / 650 + 9, z / 650)) + 7 * Math.sin((x * 0.8 + z) / 120 + 4) + 6 * (vnoise(x / 400 + 2, z / 400) - 0.5));
             if(wF > 0.005) h += wF * 26 * (vnoise(x / 520 + 4, z / 520 - 1) - 0.5);
             const sd = sdfAt(x, z);
+            const up = wM > 0.005 || sd < 4300 ? sstep(25, 520, roadDist(x, z)) : 0;   // 0 au bord d'une route, 1 au cœur d'un massif
+            // Zone de montagne : longues montées (la route les suit), et un massif à crêtes entre les routes
+            if(wM > 0.005) h += wM * ((vnoise(x / 2600 + 21, z / 2600 - 8) - 0.3) * 420 + up * (35 + 330 * ridged(x * 2.3 + 900, z * 2.3, 5)));
             if(sd < 4300) {
                 const out = -sd, rn = rnAt(x, z), m1 = sstep(COUNTY_R + 150, COUNTY_R + 2300, rn);
-                if(m1 > 0) h += m1 * (0.12 + 0.4 * wM) * (30 + ridged(x, z, 4) * (480 + 380 * vnoise(x / 7000 + 5, z / 7000 - 2)));
+                if(m1 > 0) h += m1 * (0.12 + 0.4 * wM) * (0.3 + 0.7 * up) * (30 + ridged(x, z, 4) * (480 + 380 * vnoise(x / 7000 + 5, z / 7000 - 2)));
                 const m2 = sstep(250, 3900, out) * (1 - sstep(8600, 11000, out));
                 if(m2 > 0) h += m2 * (140 + ridged(x, z) * (1100 + 1800 * vnoise(x / 9000 + 3, z / 9000)));
             }
@@ -2943,8 +2964,14 @@
                 ps += w; py += w * by; if(bd < pd) pd = bd;
             }
             if(ps > 0) y += (py / ps - y) * (1 - sstep(12, 20, Math.sqrt(pd)));
-            const w = 1 - sstep(MC_BED, MC_BED + MC_L, Math.sqrt(d0));
-            return h + (y - h) * w;
+            // Talus : le terrain garde sa forme naturelle ; il n'est coupé (déblai) ou comblé (remblai) que par une pente partant du bord du lit.
+            // En montagne la coupe est raide et irrégulière (paroi de roche), ailleurs c'est un talus doux.
+            for(let k = 0; k < PADS.length; k += 3) { const a = x - PADS[k], b = z - PADS[k + 1], q = a * a + b * b; if(q < 2500) h += (PADS[k + 2] - h) * (1 - sstep(17, 50, Math.sqrt(q))); }
+            const d8 = Math.sqrt(d0), dx = nr ? Math.sqrt(pd) : 1e9, dd = dx < 20 ? dx : dx < 29 ? dx + (d8 - dx) * (dx - 20) / 9 : d8, e = dd - MC_BED;
+            if(e <= 0) return y;
+            if(e >= MC_L) return h;
+            const wM = BW[1], g = e * e / (e + 5) / (1 - e / MC_L), n = wM > 0.02 ? 0.7 + 0.6 * vnoise(x / 19 + 3, z / 19) : 1;
+            return clamp(h, y - (0.17 + 0.43 * wM) * g, y + (0.2 + 0.85 * wM * n) * g);
         }
         const forestAt = (x, z) => sstep(0.44, 0.60, vnoise(x / 380, z / 380 + 3)) * (vnoise(x / 150, z / 150 + 9) < 0.22 ? 0.25 : 1);
         // Forêts : épaisses dans la zone de forêt, par taches de résineux dans la montagne (rien au-dessus de 600 m : roche, puis neige), absentes du désert
@@ -2988,6 +3015,7 @@
             const pts = []; for(let k = 0; k < flat.length; k += 2) pts.push([(flat[k] - CARTE.cx) * CARTE.mpp, (flat[k + 1] - CARTE.cy) * CARTE.mpp]);
             const R = makeRoad(pts, false, cls); R.img = 1; IMG_ROADS.push(R);
         });
+        buildRoadDist();
 
         // ====== VILLES : rue principale (une rocade), rues transversales tous les 112 m, deux rues parallèles ======
         // Le relief y est aplani ; les rues font partie du réseau (GPS, trafic). Tirage à part : le reste du comté ne change pas.
@@ -3290,6 +3318,10 @@
         // Hauteur de chaque carrefour = relief lissé autour du carrefour (les routes qui s'y rejoignent partagent donc la même hauteur) ;
         // le long d'un tronçon : relief lissé (σ ≈ 40 m), pente bornée à 9 %, raccords aux carrefours ; puis le terrain est retaillé autour
         // (MCORR : lit plat, talus de raccord vers le relief). Les rues des villes ne sont pas touchées.
+        // Emplacements figés des planques et ateliers : [route, échantillon, côté, nom]. Le relief peut changer, ils ne bougent pas (sauvegardes, carte).
+        const HIDE_PINS = [[4, 120, 1, "Planque du Nord"], [6, 117, -1, "Planque des Pins"], [9, 143, 1, "Planque du Lac"], [11, 80, -1, "Planque du Col"], [13, 48, 1, "Planque de la Scierie"], [15, 931, -1, "Planque du Belvédère"], [98, 112, 1, "Planque du Glacier"], [36, 168, -1, "Planque des Sapins"], [25, 80, 1, "Planque des Saules"], [87, 1224, 1, "Planque des Dunes"], [51, 672, 1, "Planque des Bouleaux"], [99, 344, 1, "Planque du Refuge"], [100, 1352, -1, "Planque des Crêtes"], [74, 336, 1, "Planque de l’Étang"], [12, 1576, 1, "Planque du Torrent"], [26, 528, -1, "Planque du Ravin"], [49, 976, 1, "Planque de la Corniche"], [27, 1048, -1, "Planque du Hangar"], [98, 1088, -1, "Planque du Bivouac"], [52, 272, -1, "Planque du Canyon"], [68, 72, -1, "Planque de l’Oasis"], [33, 264, 1, "Planque des Fougères"], [103, 1840, -1, "Planque de la Combe"], [25, 816, 1, "Planque du Sous-bois"]];
+        const ATL_PINS = [[88, 376, -1, "Atelier de la Rocade"], [70, 360, -1, "Atelier des Pins"], [49, 2736, 1, "Atelier du Ravin"], [50, 408, -1, "Atelier des Crêtes"]];
+        const PADS = [];   // terre-plein plat sous chaque bâtiment : [x, z, hauteur]
         const mtnRoads = [];
         (() => {
             const nodeH = new Map(), key = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
@@ -3307,7 +3339,7 @@
             const gauss = (src, dst, sg, n) => { const w = Math.ceil(sg * 2.5); for(let i = 0; i < n; i++) { let s = 0, ws = 0; for(let q = -w; q <= w; q++) { const m = clamp(i + q, 0, n - 1), e = Math.exp(-q * q / (2 * sg * sg)); s += src[m] * e; ws += e; } dst[i] = s / ws; } };
             let cutMax = 0;
             IMG_ROADS.forEach(R => {
-                const n = R.px.length, hn = new Float32Array(n), y = new Float32Array(n), gmax = 0.09 * R.step, anc = 8;
+                const n = R.px.length, hn = new Float32Array(n), y = new Float32Array(n), gmax = 0.086 * R.step, anc = 8;
                 for(let i = 0; i < n; i++) hn[i] = hAt(R.px[i], R.pz[i]);
                 gauss(hn, y, 10, n);
                 const h0 = nodeH.get(key(R.px[0], R.pz[0])), h1 = nodeH.get(key(R.px[n - 1], R.pz[n - 1]));
@@ -3323,7 +3355,7 @@
                 // aux deux bouts : hauteur exacte du carrefour, rejointe en douceur et à plat (pas de cassure de pente)
                 const fd = Math.min(40, (n - 1) / 2), c0 = h0 - y2[0], c1 = h1 - y2[n - 1];
                 for(let i = 0; i < n; i++) y[i] = y2[i] + c0 * (1 - sstep(0, fd, i)) + c1 * (1 - sstep(0, fd, n - 1 - i));
-                R.prof = y;
+                R.prof = y; R.cut = new Float32Array(n); for(let i = 0; i < n; i++) R.cut[i] = Math.abs(y[i] - hn[i]);
                 for(let i = 0; i < n; i += 2) {
                     cutMax = Math.max(cutMax, Math.abs(y[i] - hn[i]));
                     const x = R.px[i], z = R.pz[i], k = Math.floor(x / 32) * 4096 + Math.floor(z / 32);
@@ -3333,6 +3365,7 @@
                 }
                 const mid = (n / 2) | 0; if(zoneW(R.px[mid], R.pz[mid])[1] > 0.6) mtnRoads.push(R);
             });
+            HIDE_PINS.concat(ATL_PINS).forEach(([ri, i, sd]) => { const R = roads[ri]; if(R.prof) { const l = sd * (R.hw + 16.5); PADS.push(R.px[i] - R.tz[i] * l, R.pz[i] + R.tx[i] * l, R.prof[i]); } });
             console.log('Routes de la carte : ' + IMG_ROADS.length + ' tronçons, ' + (IMG_ROADS.reduce((s, R) => s + R.len, 0) / 1000).toFixed(0) + ' km, déblai/remblai max ' + cutMax.toFixed(0) + ' m');
         })();
         cities.forEach(C => { if(C.model) connectModelCity(C); });
@@ -3377,7 +3410,20 @@
             if(Q.R && Q.dist < R.hw + Q.R.hw + 34) R.jn[i] = 1;
             if(Q.R && Q.dist < 4.6) { addLink(R.g0 + i, Q.R.g0 + Q.i); addLink(Q.R.g0 + Q.i, R.g0 + i); }
         } });
-        roads.forEach(R => { for(let i = 0; i < R.n; i++) R.rail[i] = !R.jn[i] && !R.noRail && hash2(R.idx * 7.3 + 1, Math.floor(i / 55)) < (R.cls === 0 ? 0.62 : R.mtn ? 0.9 : 0.4) ? 1 : 0; if(R.urb) for(let i = 0; i <= R.n; i++) if(R.urb[i]) R.rail[i] = 0; R.rail[R.n] = R.rail[0]; R.jn[R.n] = R.jn[0]; });
+        // Glissières (bit 1 : côté gauche, bit 2 : côté droit). Partout où le sol tombe à côté de la route il y en a une ;
+        // en montagne il n'y en a pas côté paroi.
+        function voidRails(R) {
+            for(const [sd, bit] of [[-1, 1], [1, 2]]) {
+                const n = R.n, v = new Uint8Array(n);
+                for(let i = 0; i < n; i += 3) {
+                    const l = sd * 32, x = R.px[i] - R.tz[i] * l, z = R.pz[i] + R.tx[i] * l;
+                    if(R.prof[i] - hAt(x, z) > 3.2) for(let q = Math.max(0, i - 6); q <= Math.min(n - 1, i + 6); q++) v[q] = 1;
+                }
+                for(let i = 0; i < n;) { let e = i; while(e < n && v[e] === v[i]) e++; if(v[i] && e - i < 16 || !v[i] && e - i < 10 && i > 0 && e < n) v.fill(v[i] ? 0 : 1, i, e); i = e; }   // ni bouts isolés, ni trous
+                for(let i = 0; i < n; i++) { if(R.jn[i] || R.noRail) continue; if(v[i]) R.rail[i] |= bit; else if(zoneW(R.px[i], R.pz[i])[1] > 0.5) R.rail[i] &= ~bit; }
+            }
+        }
+        roads.forEach(R => { for(let i = 0; i < R.n; i++) R.rail[i] = !R.jn[i] && !R.noRail && hash2(R.idx * 7.3 + 1, Math.floor(i / 55)) < (R.cls === 0 ? 0.62 : R.mtn ? 0.9 : 0.4) ? 3 : 0; if(R.prof) voidRails(R); if(R.urb) for(let i = 0; i <= R.n; i++) if(R.urb[i]) R.rail[i] = 0; R.rail[R.n] = R.rail[0]; R.jn[R.n] = R.jn[0]; });
         // Composantes du réseau : un tronçon isolé (rue fermée de la ville 3D…) n'a pas de trafic ; rues de chaque ville pour le trafic urbain
         {
             const par = roads.map((_, k) => k), f = (k) => par[k] === k ? k : (par[k] = f(par[k]));
@@ -3646,74 +3692,17 @@
         // Planques (retour au garage) et radars, posés le long des routes
         const hides = [], radars = [];
         const HIDE_W = 16, HIDE_D = 12, HIDE_SET = 16.5, HIDE_LINE = 1.5, HIDE_DOOR = 8;   // planque : largeur (le long de la route), profondeur, recul du centre depuis le bord
-        const HIDE_NAMES = ['Planque du Nord', 'Planque des Pins', 'Planque du Lac', 'Planque du Col', 'Planque de la Scierie', 'Planque du Belvédère'];
-        [[4, 0.5, 1], [6, 0.45, -1], [9, 0.5, 1], [11, 0.5, -1], [13, 0.5, 1], [15, 0.45, -1]].forEach(([ri, u, sd], k) => {
-            const R = roads[ri], i = Math.floor(u * R.n), l = sd * (R.hw + 1.9);
-            for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
-            const ox = -R.tz[i] * sd, oz = R.tx[i] * sd;   // de la route vers le bâtiment
-            hides.push({ R, i, sd, name: HIDE_NAMES[k], x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l, dist: routeField(R.g0 + i),
-                bx: R.px[i] + ox * (R.hw + HIDE_SET), bz: R.pz[i] + oz * (R.hw + HIDE_SET), ux: oz, uz: -ox, vx: -ox, vz: -oz });
-        });
         // Ateliers : même bâtiment qu'une planque, avec une ligne orange devant le rideau. La toucher répare la voiture
-        // et remplit la nitro, sans quitter la partie. Emplacements choisis automatiquement : ligne droite sans carrefour,
-        // terrain assez plat, loin des villes, des lacs, des autres routes, des planques et des autres ateliers.
-        const HIDE_MAX = 24, HIDE_GAP = 1800;   // nombre total de planques, écart minimal entre deux bâtiments (m)
-        const HIDE_EXTRA = [   // noms par zone : villes et plaine, montagne enneigée, désert, forêt
-            ['Planque du Hangar', 'Planque de la Gare', 'Planque du Dépôt', 'Planque du Silo', 'Planque de la Ferme', 'Planque du Moulin', 'Planque du Viaduc', 'Planque du Puits', 'Planque des Éoliennes', 'Planque de la Carrière'],
-            ['Planque du Glacier', 'Planque du Refuge', 'Planque des Crêtes', 'Planque du Torrent', 'Planque du Bivouac', 'Planque de la Combe', 'Planque du Tunnel', 'Planque des Mélèzes', 'Planque du Barrage', 'Planque de la Falaise'],
-            ['Planque des Dunes', 'Planque du Canyon', 'Planque de l’Oasis', 'Planque des Cactus', 'Planque du Mirage', 'Planque du Ranch', 'Planque des Rochers', 'Planque de la Mine', 'Planque du Plateau', 'Planque du Derrick'],
-            ['Planque des Sapins', 'Planque des Saules', 'Planque des Bouleaux', 'Planque de l’Étang', 'Planque du Ravin', 'Planque de la Corniche', 'Planque des Fougères', 'Planque du Sous-bois', 'Planque des Chênes', 'Planque de la Clairière']];
+        // et remplit la nitro, sans quitter la partie. Emplacements : HIDE_PINS et ATL_PINS (au moins 1,4 km entre deux bâtiments).
         const ateliers = [];
         var ST_BOX = null;   // obstacles de la station-atelier (repère local), remplis à la construction du monde
-        const ATL_NAMES = ['Atelier de la Rocade', 'Atelier des Pins', 'Atelier du Ravin', 'Atelier des Crêtes'];
-        {
-            const cand = [];
-            roads.forEach(R => {
-                if(R.len < 1200) return;
-                for(let i = 40; i < R.n - 40; i += 8) {
-                    let ok = true;
-                    for(let j = i - 36; j <= i + 36 && ok; j++) if(R.jn[j]) ok = false;
-                    if(!ok) continue;
-                    let da = Math.abs(Math.atan2(R.tx[i + 14], R.tz[i + 14]) - Math.atan2(R.tx[i - 14], R.tz[i - 14])); if(da > Math.PI) da = 2 * Math.PI - da;
-                    if(da > 0.2) continue;   // ligne droite
-                    for(const sd of [1, -1]) {
-                        const ox = -R.tz[i] * sd, oz = R.tx[i] * sd, bx = R.px[i] + ox * (R.hw + HIDE_SET), bz = R.pz[i] + oz * (R.hw + HIDE_SET);
-                        if(sdfAt(bx, bz) < 500) continue;
-                        if(urbanAt(bx, bz) > 0 || cities.some(C => Math.hypot(C.x - bx, C.z - bz) < (C.half || 300) * 2 + 400)) continue;
-                        if(lakes.some(L => Math.hypot(L.x - bx, L.z - bz) < L.r + 120)) continue;
-                        roadAt(bx, bz, R); if(Q.R && Q.dist < 60) continue;   // aucune autre route à côté
-                        let lo = 1e9, hi = -1e9;
-                        for(const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1.6]]) { const hh = hAt(bx + R.tx[i] * a * 10 + ox * b * 8, bz + R.tz[i] * a * 10 + oz * b * 8); lo = Math.min(lo, hh); hi = Math.max(hi, hh); }
-                        if(hi - lo > 5) continue;   // terrain trop pentu
-                        cand.push({ R, i, sd, ox, oz, bx, bz, slope: hi - lo });
-                    }
-                }
-            });
-            const taken = hides.map(H => [H.bx, H.bz]);
-            for(let k = 0; k < ATL_NAMES.length; k++) {
-                let best = null, bs = -1;
-                for(const c of cand) { let m = 1e9; for(const [x, z] of taken) m = Math.min(m, Math.hypot(x - c.bx, z - c.bz)); const sc = m - c.slope * 60; if(m > 1400 && sc > bs) { bs = sc; best = c; } }
-                if(!best) break;
-                const { R, i, sd, ox, oz } = best, l = sd * (R.hw + 1.9);
-                for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
-                ateliers.push({ R, i, sd, atl: true, cd: 0, name: ATL_NAMES[k], x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l,
-                    bx: best.bx, bz: best.bz, ux: oz, uz: -ox, vx: -ox, vz: -oz });
-                taken.push([best.bx, best.bz]);
-            }
-            // Planques supplémentaires, réparties sur tout le comté : chaque nouvelle prend l'emplacement libre le plus éloigné des autres
-            const nm = HIDE_EXTRA.map(l => l.slice());
-            while(hides.length < HIDE_MAX) {
-                let best = null, bs = -1;
-                for(const c of cand) { let m = 1e9; for(const [x, z] of taken) m = Math.min(m, Math.hypot(x - c.bx, z - c.bz)); const sc = m - c.slope * 60; if(m > HIDE_GAP && sc > bs) { bs = sc; best = c; } }
-                if(!best) break;
-                const { R, i, sd, ox, oz } = best, l = sd * (R.hw + 1.9);
-                for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
-                const zw = zoneW(best.bx, best.bz), zk = zw.indexOf(Math.max(...zw.slice(0, 4))), name = nm[zk].shift() || ('Planque n° ' + (hides.length + 1));
-                hides.push({ R, i, sd, name, x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l, dist: routeField(R.g0 + i),
-                    bx: best.bx, bz: best.bz, ux: oz, uz: -ox, vx: -ox, vz: -oz });
-                taken.push([best.bx, best.bz]);
-            }
-        }
+        const pinSite = ([ri, i, sd, name]) => {
+            const R = roads[ri], l = sd * (R.hw + 1.9), ox = -R.tz[i] * sd, oz = R.tx[i] * sd;   // (ox, oz) : de la route vers le bâtiment
+            for(let j = Math.max(0, i - 14); j <= Math.min(R.n, i + 14); j++) R.rail[j] = 0;
+            return { R, i, sd, name, x: R.px[i] - R.tz[i] * l, z: R.pz[i] + R.tx[i] * l, bx: R.px[i] + ox * (R.hw + HIDE_SET), bz: R.pz[i] + oz * (R.hw + HIDE_SET), ux: oz, uz: -ox, vx: -ox, vz: -oz };
+        };
+        HIDE_PINS.forEach(p => hides.push(Object.assign(pinSite(p), { dist: routeField(roads[p[0]].g0 + p[1]) })));
+        ATL_PINS.forEach(p => ateliers.push(Object.assign(pinSite(p), { atl: true, cd: 0 })));
         const sites = hides.concat(ateliers);   // planques et ateliers : terrain aplani, parvis, bâtiment, murs
         // Dévers : le terrain penche jusqu'à 6° en travers des routes ; une vraie route est presque plate (on garde 20 % de la pente).
         // Le côté amont reste au ras du terrain, le côté aval est rehaussé (remblai). Pas de correction aux carrefours ni devant les planques.
@@ -4440,15 +4429,21 @@
                     float terrH( vec2 p, float bl ) {
                         return mix( lumT( sq( texture2D( uGrass, p / 1.7 ).rgb ) / uGAvg ) * 0.012, lumT( sq( texture2D( uDirt, p / 2.4 ).rgb ) / uDAvg ) * 0.02, bl );
                     }
+                    float gRk = 0.0, gRkA = 0.0;   // relief et part de roche, repris pour les ombres de détail
+                    // Bruit et grain projetés selon les trois axes : jamais étirés, même sur une paroi verticale
+                    float tri3( sampler2D t, vec3 q, vec3 w, float s ) { return texture2D( t, q.zy / s ).r * w.x + texture2D( t, q.xz / s ).r * w.y + texture2D( t, q.xy / s + 0.31 ).r * w.z; }
                     vec3 terrainAlbedo( vec3 wp, vec3 wn, out float rough, out float bl ) {
                         vec2 p = wp.xz;
                         float n1 = texture2D( uNz, p / 2600.0 ).r, n2 = texture2D( uNz, p / 640.0 ).g, n3 = texture2D( uNz, p / 150.0 ).r, n4 = texture2D( uNz, p / 31.0 ).g, n5 = texture2D( uNz, p / 9.0 ).b;
+                        float cd = distance( wp, cameraPosition ), fA = 1.0 - smoothstep( 60.0, 420.0, cd ), fB = 1.0 - smoothstep( 350.0, 1800.0, cd );   // les petits motifs s'effacent au loin : ni grille, ni scintillement
+                        n5 = mix( 0.6, n5, fA ); n4 = mix( 0.3 * n2 + 0.7 * n3, n4, fB );
                         float slope = 1.0 - wn.y, alt = wp.y;
                         vec3 land = texture2D( uLand, p / ${LAND_SPAN.toFixed(1)} + 0.5 ).rgb;
                         float forest = land.r, zDes = land.g, zMnt = land.b;
                         float verge = texture2D( uRoadM, p / ${RM_SPAN.toFixed(1)} + 0.5 ).r, urban = texture2D( uUrban, p / ${RM_SPAN.toFixed(1)} + 0.5 ).r;
                         vec3 gA = sq( texture2D( uGrass, p / 1.7 ).rgb ) / uGAvg, gB = sq( texture2D( uGrass, p / 6.9 + 0.37 ).rgb ) / uGAvg, gC = sq( texture2D( uGrass, p / 29.0 + 0.71 ).rgb ) / uGAvg;
                         vec3 dA = sq( texture2D( uDirt, p / 2.4 ).rgb ) / uDAvg, dB = sq( texture2D( uDirt, p / 11.0 + 0.23 ).rgb ) / uDAvg;
+                        { float fT = 1.0 - smoothstep( 90.0, 500.0, distance( wp, cameraPosition ) ), fG = 0.25 + 0.75 * ( 1.0 - smoothstep( 300.0, 1600.0, distance( wp, cameraPosition ) ) ); gA = mix( vec3( 1.0 ), gA, fT ); dA = mix( vec3( 1.0 ), dA, fT ); gB = mix( vec3( 1.0 ), gB, fT ); dB = mix( vec3( 1.0 ), dB, fT ); gC = mix( vec3( 1.0 ), gC, fG ); }
                         vec3 grass = grassMacro( n1, n2, n3, n4, forest ) * gA * mix( vec3( 1.0 ), gB, 0.6 ) * mix( vec3( 1.0 ), gC, 0.5 );
                         vec3 soil = mix( vec3( 0.150, 0.105, 0.066 ) * ( 0.8 + 0.4 * n3 ), vec3( 0.070, 0.050, 0.032 ) * ( 0.7 + 0.6 * n4 ), forest ) * dA * mix( vec3( 1.0 ), dB, 0.5 );
                         float dirt = dirtAmount( n2, n4, n5, verge, forest, slope );
@@ -4460,27 +4455,45 @@
                             vec3 pav = vec3( 0.25, 0.235, 0.215 ) * ( 0.8 + 0.4 * n4 ) * ( 0.9 + 0.2 * n5 ) * mix( vec3( 1.0 ), dA, 0.3 ) * ( 1.0 - joint * 0.45 );
                             col = mix( col, pav, urban ); bl = mix( bl, 1.0, urban );
                         }
-                        float tl = 430.0 + n2 * 220.0;
-                        vec3 rock = mix( vec3( 0.10, 0.095, 0.09 ), vec3( 0.25, 0.23, 0.21 ), n3 ) * ( 0.7 + 0.6 * n4 ) * mix( vec3( 1.0 ), dA, 0.5 );
-                        float rockAmt = max( smoothstep( 0.26, 0.48, slope + ( n4 - 0.5 ) * 0.16 ), smoothstep( tl, tl + 260.0, alt ) ) * smoothstep( 70.0, 150.0, alt );
-                        col = mix( col, rock, rockAmt );
+                        float tl = 430.0 + n2 * 220.0, mtn = max( smoothstep( 45.0, 130.0, alt ), smoothstep( 0.3, 0.7, zMnt ) );
+                        float sN = slope + ( n4 - 0.5 ) * 0.10 + ( n5 - 0.5 ) * 0.05;   // limites irrégulières entre les matières
+                        float rockAmt = max( smoothstep( 0.13, 0.22, sN ) * mtn, smoothstep( tl, tl + 260.0, alt + ( n4 - 0.5 ) * 120.0 ) * smoothstep( 0.03, 0.12, sN ) );
+                        vec3 rock = vec3( 0.17, 0.16, 0.148 );
+                        if( slope > 0.05 ) {
+                            vec3 tw = pow( abs( wn ), vec3( 4.0 ) ); tw /= tw.x + tw.y + tw.z;
+                            float r0 = tri3( uNz, wp, tw, 437.0 ), r1 = tri3( uNz, wp, tw, 103.0 ), r2 = mix( 0.5, tri3( uNz, wp, tw, 23.7 ), fB );
+                            r1 = mix( tri3( uNz, wp.yzx + 90.0, tw.yzx, 531.0 ), r1, fB );
+                            vec3 dX = sq( texture2D( uDirt, wp.zy / 3.1 ).rgb ) * tw.x + sq( texture2D( uDirt, p / 3.1 ).rgb ) * tw.y + sq( texture2D( uDirt, wp.xy / 3.1 ).rgb ) * tw.z;
+                            float st = wp.y + wp.x * 0.16 + wp.z * 0.09 + ( r0 - 0.5 ) * 46.0 + ( r1 - 0.5 ) * 9.0;   // bancs de roche inclinés et plissés
+                            float ban = texture2D( uNz, vec2( st / 330.0, 0.37 ) ).g, joi = texture2D( uNz, vec2( st / 74.0, 0.71 ) ).g;
+                            float fis = 4.0 * r1 * ( 1.0 - r1 ), cr = smoothstep( 0.92, 1.0, 4.0 * r2 * ( 1.0 - r2 ) ) * fB;
+                            rock = mix( vec3( 0.105, 0.098, 0.092 ), vec3( 0.285, 0.262, 0.232 ), smoothstep( 0.28, 0.72, ban ) );
+                            rock = mix( rock, vec3( 0.215, 0.165, 0.118 ), smoothstep( 0.55, 0.8, r0 ) * 0.45 );
+                            rock *= ( 0.62 + 0.76 * r2 ) * ( 0.70 + 0.55 * r1 ) * ( 1.0 - 0.3 * cr ) * ( 0.75 + 0.4 * joi ) * mix( vec3( 1.0 ), dX / uDAvg, 0.7 * fA );
+                            gRk = fis * 1.5 + joi * 1.2 + r2 * 0.6;
+                        }
+                        // Éboulis au pied des parois : gravier gris, en coulées
+                        float scree = smoothstep( 0.055, 0.12, sN ) * mtn * smoothstep( 0.40, 0.62, n3 * 0.6 + n4 * 0.4 ) * ( 1.0 - urban );
+                        col = mix( col, vec3( 0.185, 0.175, 0.16 ) * ( 0.7 + 0.6 * n5 ) * dA * mix( vec3( 1.0 ), dB, 0.5 ), scree * 0.85 ); bl = max( bl, scree );
+                        col = mix( col, rock, rockAmt ); gRkA = rockAmt * step( 0.05, slope );
                         float sl = 880.0 + n2 * 260.0 - n1 * 120.0;
-                        float snow = smoothstep( sl - 40.0, sl + 140.0, alt + ( n3 - 0.5 ) * 170.0 ) * ( 1.0 - smoothstep( 0.50, 0.82, slope + ( n4 - 0.5 ) * 0.22 ) );
+                        float snow = smoothstep( sl - 200.0, sl + 160.0, alt + ( n3 - 0.5 ) * 260.0 + ( n4 - 0.5 ) * 130.0 ) * ( 1.0 - smoothstep( 0.24, 0.52, slope + ( n4 - 0.5 ) * 0.22 + ( n5 - 0.5 ) * 0.08 ) );
                         col = mix( col, vec3( 0.80, 0.84, 0.90 ), snow );
                         // Désert : sable fin et chaud, plaques plus claires ; zone de montagne : neige au sol partout (la roche perce sur les pentes raides, la lisière des routes reste boueuse)
                         float zDs = zDes * ( 1.0 - urban );
                         vec3 sand = mix( vec3( 0.44, 0.31, 0.155 ), vec3( 0.58, 0.43, 0.23 ), smoothstep( 0.3, 0.7, n2 ) ) * ( 0.86 + 0.28 * n3 ) * ( 0.92 + 0.16 * n5 ) * mix( vec3( 1.0 ), dA, 0.22 );
-                        sand = mix( sand, rock * vec3( 1.5, 1.2, 0.85 ), smoothstep( 0.2, 0.42, slope + ( n4 - 0.5 ) * 0.1 ) * 0.8 );
+                        sand = mix( sand, rock * vec3( 1.5, 1.2, 0.85 ), smoothstep( 0.14, 0.26, sN ) * 0.9 ); gRkA = mix( gRkA, smoothstep( 0.14, 0.26, sN ) * step( 0.05, slope ), zDs );
                         col = mix( col, sand, zDs * 0.97 );
                         bl = mix( bl, 0.8, zDs );
-                        float gSnow = zMnt * ( 1.0 - 0.6 * smoothstep( 0.55, 0.92, verge ) ) * ( 1.0 - 0.75 * smoothstep( 0.34, 0.55, slope + ( n4 - 0.5 ) * 0.12 ) ) * ( 1.0 - urban * 0.6 );
+                        float gSnow = zMnt * ( 1.0 - 0.6 * smoothstep( 0.55, 0.92, verge ) ) * ( 1.0 - 0.94 * smoothstep( 0.13, 0.25, sN ) ) * ( 1.0 - urban * 0.6 );
                         col = mix( col, vec3( 0.80, 0.84, 0.90 ) * ( 0.93 + 0.14 * n4 ) * ( 0.96 + 0.08 * n5 ), gSnow * 0.94 );
                         snow = max( snow, gSnow * 0.8 );
                         float wet = 0.0;
                         for( int i = 0; i < 3; i++ ) { vec4 L = uLakes[ i ]; if( L.z > 0.0 && distance( p, L.xy ) < L.z ) wet = max( wet, 1.0 - smoothstep( L.w + 0.1, L.w + 1.6, alt ) ); }
                         col = mix( col, vec3( 0.06, 0.05, 0.038 ) * dA, wet * 0.85 );
                         bl = max( bl, wet );
-                        rough = mix( mix( 0.93, 0.98, bl ), 0.55, max( snow, wet ) );
+                        gRkA *= 1.0 - max( snow, wet );
+                        rough = mix( mix( mix( 0.93, 0.98, bl ), 0.82, snow ), 0.55, wet );   // neige mate : pas d'éblouissement face au soleil
                         return col;
                     }\n` + sh.fragmentShader
                     .replace('#include <map_fragment>', 'float tRough, tBl;\n\tdiffuseColor.rgb = terrainAlbedo( vWPos, normalize( vWNrm ), tRough, tBl );')
@@ -4488,6 +4501,8 @@
                     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular *= 0.2;')
                     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                     normal = normalize( mix( geometryNormal, normal, 0.10 + 0.90 * smoothstep( 70.0, 320.0, vWPos.y ) ) );
+                    { float rD = length( vViewPosition ), rF = gRkA * ( 1.0 - smoothstep( 50.0, 420.0, rD ) );
+                      if( rF > 0.01 ) normal = bumpN( -vViewPosition, normal, clamp( vec2( dFdx( gRk ), dFdy( gRk ) ), vec2( -0.45 * length( dFdx( vWPos ) ), -0.45 * length( dFdy( vWPos ) ) ), vec2( 0.45 * length( dFdx( vWPos ) ), 0.45 * length( dFdy( vWPos ) ) ) ) * rF, 1.0 ); }
                     float tFade = 1.0 - smoothstep( 12.0, 70.0, length( vViewPosition ) );
                     if( tFade > 0.0 ) {
                         vec2 tp = vWPos.xz, tdx = dFdx( tp ), tdy = dFdy( tp );
@@ -4495,28 +4510,75 @@
                         normal = bumpN( -vViewPosition, normal, vec2( terrH( tp + tdx, tBl ) - th0, terrH( tp + tdy, tBl ) - th0 ) * tFade, 1.0 );
                     }`);
             };
-            // Terrain proche : 784 dalles de 1 km en trois niveaux de détail (mailles de 25, 50 et 100 m) ; les deux plus fins sont calculés à la demande.
+            // Terrain proche : 784 dalles de 1 km en trois niveaux de détail (mailles de 25, 32 et 64 m) ; les deux plus fins sont calculés à la demande.
             // Les niveaux lointains sont posés un peu plus bas (ils ne recouvrent jamais la route) et chaque dalle a une jupe qui cache les raccords.
-            const NCH = 28, CS = 1024, half = NCH * CS / 2, idxCache = {};
-            const grid2 = (n) => { if(idxCache[n]) return idxCache[n]; const a = []; for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) { const p = i * (n + 1) + j, q = p + n + 1; a.push(p, q, p + 1, p + 1, q, q + 1); } return idxCache[n] = a; };
-            const terrGeo = (x0, z0, n, drop) => {
-                const V = n + 3, cs = CS / n, pos = new Float32Array(V * V * 3), nor = new Float32Array(V * V * 3), uv = new Float32Array(V * V * 2);
-                for(let i = 0; i < V; i++) for(let j = 0; j < V; j++) {
-                    const skirt = i === 0 || j === 0 || i === V - 1 || j === V - 1, x = x0 + clamp(j - 1, 0, n) * cs, z = z0 + clamp(i - 1, 0, n) * cs, o = (i * V + j) * 3;
-                    pos[o] = x; pos[o + 1] = hAt(x, z) - drop - (skirt ? 7 : 0); pos[o + 2] = z;
-                    nrm(x, z, nor, o, 2);
-                    uv[(i * V + j) * 2] = x / 900; uv[(i * V + j) * 2 + 1] = z / 900;
+            const NCH = 28, CS = 1024, half = NCH * CS / 2;
+            // Près des routes chaque maille est redivisée en 4 × 4 : le terrain suit exactement le lit de la route et ne passe jamais par-dessus.
+            // Le long d'une maille non redivisée, les points intermédiaires sont alignés sur son bord (aucune fente).
+            const rMark = new Map();   // dalle de 1 km → points de route [x, z, rayon à affiner]
+            { const add = (x, z, r) => { for(let a = Math.floor((x - r - 60 + half) / CS); a <= Math.floor((x + r + 60 + half) / CS); a++) for(let b = Math.floor((z - r - 60 + half) / CS); b <= Math.floor((z + r + 60 + half) / CS); b++) { const k = b * 64 + a; let L = rMark.get(k); if(!L) rMark.set(k, L = []); L.push(x, z, r); } };
+              roads.forEach(R => { for(let i = 0; i < R.px.length; i += 3) add(R.px[i], R.pz[i], R.hw + 9 + (R.cut ? Math.min(45, R.cut[i] * 1.3) : 0)); }); }
+            const terrGeo = (x0, z0, n, drop, fine, warm) => {
+                const cs = CS / n, M = n + 2, mk = new Uint8Array(M * M), H = (x, z) => hAt(x, z) - drop;
+                const L = fine && rMark.get(Math.round((z0 + half) / CS) * 64 + Math.round((x0 + half) / CS));
+                if(L) for(let k = 0; k < L.length; k += 3) {
+                    const x = L[k] - x0, z = L[k + 1] - z0, q = L[k + 2], a1 = Math.min(n, Math.floor((x + q) / cs)), b1 = Math.min(n, Math.floor((z + q) / cs));
+                    for(let b = Math.max(-1, Math.floor((z - q) / cs)); b <= b1; b++) for(let a = Math.max(-1, Math.floor((x - q) / cs)); a <= a1; a++) mk[(b + 1) * M + a + 1] = 1;
+                }
+                const pos = [], nor = [], uv = [], idx = [];
+                const F = 4, fs = cs / F, X = (q) => x0 + q * fs, Z = (q) => z0 + q * fs;   // points repérés par leur numéro : chaque hauteur n'est calculée qu'une fois
+                if(warm) return { n, F, M, mk, X, Z };
+                const vert = (a, b, y, k) => {
+                    const x = X(a), z = Z(b), e = k * fs, gx = (H(X(a + k), z) - H(X(a - k), z)) / (2 * e), gz = (H(x, Z(b + k)) - H(x, Z(b - k))) / (2 * e), l = Math.hypot(gx, 1, gz);
+                    pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l); uv.push(x / 900, z / 900); return pos.length / 3 - 1;
+                };
+                for(let i = 0; i <= n; i++) for(let j = 0; j <= n; j++) { vert(j * F, i * F, H(X(j * F), Z(i * F)), F); }
+                const skirt = (list) => {   // jupe de 7 m sous un bord de dalle, visible des deux sens de parcours
+                    const b = pos.length / 3;
+                    list.forEach(p => { pos.push(pos[p * 3], pos[p * 3 + 1] - 7 - drop, pos[p * 3 + 2]); nor.push(nor[p * 3], nor[p * 3 + 1], nor[p * 3 + 2]); uv.push(uv[p * 2], uv[p * 2 + 1]); });
+                    for(let k = 0; k < list.length - 1; k++) idx.push(list[k], list[k + 1], b + k, b + k, list[k + 1], b + k + 1);
+                };
+                for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) {
+                    const p = i * (n + 1) + j, q = p + n + 1, m = (i + 1) * M + j + 1;
+                    let v = null;
+                    if(!mk[m]) idx.push(p, q, p + 1, p + 1, q, q + 1);
+                    else {
+                        v = [];
+                        for(let a = 0; a <= F; a++) for(let b = 0; b <= F; b++) {
+                            const u = j * F + b, w = i * F + a, c = pos;
+                            const Y = (o) => c[o * 3 + 1];
+                            let y;
+                            if(a === 0 && !mk[m - M]) y = Y(p) + (Y(p + 1) - Y(p)) * b / F;
+                            else if(a === F && !mk[m + M]) y = Y(q) + (Y(q + 1) - Y(q)) * b / F;
+                            else if(b === 0 && !mk[m - 1]) y = Y(p) + (Y(q) - Y(p)) * a / F;
+                            else if(b === F && !mk[m + 1]) y = Y(p + 1) + (Y(q + 1) - Y(p + 1)) * a / F;
+                            else y = H(X(u), Z(w));
+                            v.push(vert(u, w, y, 1));
+                        }
+                        for(let a = 0; a < F; a++) for(let b = 0; b < F; b++) { const o = a * (F + 1) + b, u = o + F + 1; idx.push(v[o], v[u], v[o + 1], v[o + 1], v[u], v[u + 1]); }
+                    }
+                    const side = (f, c0, c1) => v ? [0, 1, 2, 3, 4].map(k => v[f(k)]) : [c0, c1];
+                    if(i === 0) skirt(side(k => k, p, p + 1));
+                    if(i === n - 1) skirt(side(k => 24 - k, q + 1, q));
+                    if(j === 0) skirt(side(k => (4 - k) * 5, q, p));
+                    if(j === n - 1) skirt(side(k => k * 5 + 4, p + 1, q + 1));
                 }
                 const g = new THREE.BufferGeometry();
-                g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-                g.setIndex(grid2(n + 2));
+                g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+                g.setIndex(idx);
                 return g;
+            };
+            // Préparation d'une dalle fine en plusieurs images : les hauteurs sont calculées d'avance (cache), petit bout par petit bout
+            const terrWarm = function* (x0, z0, n) {
+                const { F, M, mk, X, Z } = terrGeo(x0, z0, n, 0, 1, 1);
+                for(let i = -1; i <= n + 1; i++) { for(let j = -1; j <= n + 1; j++) hAt(X(j * F), Z(i * F)); yield; }
+                for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) if(mk[(i + 1) * M + j + 1]) { for(let a = -1; a <= F + 1; a++) for(let b = -1; b <= F + 1; b++) hAt(X(j * F + b), Z(i * F + a)); yield; }
             };
             for(let cz = 0; cz < NCH; cz++) for(let cx = 0; cx < NCH; cx++) {
                 const x0 = -half + cx * CS, z0 = -half + cz * CS;
-                const mk = (k) => { const [n, drop] = [[40, 0], [20, 0.6], [10, 2.6]][k], m = new THREE.Mesh(terrGeo(x0, z0, n, drop), terrainMat); m.receiveShadow = k === 0; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m; };
+                const mk = (k) => { const [n, drop, fine] = [[40, 0, 1], [32, 0.6, 1], [16, 3, 0]][k], m = new THREE.Mesh(terrGeo(x0, z0, n, drop, fine), terrainMat); m.receiveShadow = k === 0; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m; };
                 const ms = [null, null, mk(2)]; ms[2].visible = true;
-                terrChunks.push({ ms, mk, cx: x0 + CS / 2, cz: z0 + CS / 2, gx: cx >> 2, gz: cz >> 2, sh: 2 });
+                terrChunks.push({ ms, mk, warm: (k) => terrWarm(x0, z0, k ? 32 : 40), cx: x0 + CS / 2, cz: z0 + CS / 2, gx: cx >> 2, gz: cz >> 2, sh: 2 });
             }
             // Dalles lointaines regroupées par blocs de 4 × 4 (un seul dessin par bloc quand toutes ses dalles sont au niveau le plus grossier)
             for(let gz = 0; gz < NCH / 4; gz++) for(let gx = 0; gx < NCH / 4; gx++) {
@@ -4549,6 +4611,36 @@
                 g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
                 g.setIndex(idx);
                 scene.add(new THREE.Mesh(g, terrainMat));
+            }
+            // Éboulis : blocs de roche au pied des parois et sur les pentes raides de la montagne
+            {
+                const base = new THREE.IcosahedronGeometry(1, 1), bp = base.attributes.position, bc = new Float32Array(bp.count * 3);
+                for(let i = 0; i < bp.count; i++) { const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i), k = 0.72 + 0.5 * hash2(Math.round(x * 50) + 7, Math.round(y * 50) * 3 + Math.round(z * 50) * 11); bp.setXYZ(i, x * k, y * k * 0.72, z * k * 0.86); }
+                base.computeVertexNormals();
+                const bn = base.attributes.normal;   // neige posée sur les faces tournées vers le ciel
+                for(let i = 0; i < bp.count; i++) { const w = sstep(0.55, 0.8, bn.getY(i)), g = 0.85 + 0.3 * hash2(i / 3 | 0, 5); bc[i * 3] = 0.19 * g + (0.78 - 0.19 * g) * w; bc[i * 3 + 1] = 0.18 * g + (0.82 - 0.18 * g) * w; bc[i * 3 + 2] = 0.165 * g + (0.88 - 0.165 * g) * w; }
+                base.setAttribute('color', new THREE.BufferAttribute(bc, 3));
+                const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, envMapIntensity: 0.4, flatShading: true });
+                const G = new Map(), put = (x, z, sz) => { const k = Math.floor(x / 512) + ':' + Math.floor(z / 512); let a = G.get(k); if(!a) G.set(k, a = []); a.push(x, z, sz); };
+                IMG_ROADS.forEach(R => { for(let i = 4; i < R.n - 4; i += 2) {
+                    if(R.jn[i] || R.cut[i] < 2.5 || zoneW(R.px[i], R.pz[i])[1] < 0.5) continue;
+                    for(const sd of [-1, 1]) {
+                        const h1 = hash2(R.idx * 31 + i, sd * 7), h2 = hash2(i * 3 + 5, R.idx + sd * 11), l = sd * (R.hw + 5.5 + h2 * h2 * 34), x = R.px[i] - R.tz[i] * l, z = R.pz[i] + R.tx[i] * l;
+                        if(h1 > 0.6 || hAt(R.px[i] - R.tz[i] * sd * 30, R.pz[i] + R.tx[i] * sd * 30) - R.prof[i] < 4 || nodeDist(x, z) < 12) continue;   // côté paroi seulement
+                        roadAt(x, z); if(Q.R && Q.dist < Q.R.hw + 5) continue;
+                        if(sites.some(S => Math.hypot(S.bx - x, S.bz - z) < 34)) continue;
+                        const far = Math.min(1, (Math.abs(l) - R.hw - 5) / 12); put(x, z, 0.25 + h1 * (0.6 + 2.4 * far));
+                    }
+                } });
+                const d = new THREE.Object3D();
+                G.forEach((a, k) => {
+                    const [cx, cz] = k.split(':').map(Number), ox = (cx + 0.5) * 512, oz = (cz + 0.5) * 512, n = a.length / 3, g = new THREE.BufferGeometry();
+                    ['position', 'normal', 'color'].forEach(q => g.setAttribute(q, base.attributes[q])); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, hAt(ox, oz), 0), 480);
+                    const im = new THREE.InstancedMesh(g, rockMat, n);
+                    for(let q = 0; q < n; q++) { const x = a[q * 3], z = a[q * 3 + 1], sz = a[q * 3 + 2]; d.position.set(x - ox, hAt(x, z) + sz * 0.12, z - oz); d.rotation.set(0, hash2(q, cx) * 6.28, (hash2(q, cz) - 0.5) * 0.5); d.scale.setScalar(sz); d.updateMatrix(); im.setMatrixAt(q, d.matrix); }
+                    im.position.set(ox, 0, oz); im.frustumCulled = true; im.castShadow = im.receiveShadow = true; im.visible = false; scene.add(im);
+                    propChunks.push({ im, cx: ox, cz: oz, far2: 1000 * 1000 });
+                });
             }
             // Lacs : eau sombre et lisse qui reflète le ciel, légères rides
             const waterMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.012, 0.034, 0.042), roughness: 0.07, metalness: 0, normalMap: waterTex, normalScale: new THREE.Vector2(0.3, 0.3), envMapIntensity: 1.6 });
@@ -4635,8 +4727,8 @@
                     [-1, 1].forEach(sd => {
                         let i = r0;
                         while(i < r1) {
-                            if(!(R.rail[i] && R.rail[i + 1])) { i++; continue; }
-                            let e = i; while(e < r1 && R.rail[e] && R.rail[e + 1]) e++;   // tronçon continu [i, e]
+                            const bit = sd < 0 ? 1 : 2; if(!(R.rail[i] & R.rail[i + 1] & bit)) { i++; continue; }
+                            let e = i; while(e < r1 && R.rail[e] & R.rail[e + 1] & bit) e++;   // tronçon continu [i, e]
                             const s0 = i, s1 = e, base = bp.length / 3;
                             for(let j = s0; j <= s1; j++) {
                                 const nx = -R.tz[j], nz = R.tx[j], l = sd * (hw + 1.6), ix = -nx * sd, iz = -nz * sd;   // (ix, iz) : vers la chaussée
@@ -6311,7 +6403,15 @@
 
             // --- Collisions : glissières, arbres, limite de la carte ---
             roadAt(PL.x, PL.z);
-            if(Q.R && Q.R.rail[Q.i]) {
+            if(!(Q.R && Q.dist < Q.R.hw + 4.5)) {   // paroi : une pente de plus de 27° ne se grimpe pas, la voiture glisse le long puis redescend
+                const e = 1.5, gx = (hAt(PL.x + e, PL.z) - hAt(PL.x - e, PL.z)) / (2 * e), gz = (hAt(PL.x, PL.z + e) - hAt(PL.x, PL.z - e)) / (2 * e), g = Math.hypot(gx, gz);
+                if(g > 0.5) {
+                    const nx = gx / g, nz = gz / g, vn = PL.vx * nx + PL.vz * nz, k = sstep(0.5, 0.8, g);   // (nx, nz) : vers le haut de la pente
+                    if(vn > 0) { PL.vx -= nx * vn * k; PL.vz -= nz * vn * k; if(vn * k > 5) hit(vn * k * 0.6, nx, nz); }
+                    PL.vx -= nx * 9 * k * dt; PL.vz -= nz * 9 * k * dt;
+                }
+            }
+            if(Q.R && Q.R.rail[Q.i] & (Q.d < 0 ? 1 : 2)) {
                 const R = Q.R, lim = R.hw + 1.6, ad = Math.abs(Q.d);
                 if(ad < lim - 1.1) PL.inside = true;
                 else if(ad > lim + 1.1) PL.inside = false;
@@ -6699,10 +6799,18 @@
             for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2; }
             for(const c of cactusChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 1300 * 1300; }
             for(const c of treeChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz; c.hi.visible = d2 < 810000; if(c.lo) c.lo.visible = d2 >= 810000 && d2 < 3300 * 3300; }
-            let tBud = 1;   // dalles fines calculées par image (une seule : pas d’à-coup ; sans limite à moins de 1 km)
+            let tBud = 1; const tW = performance.now();   // une dalle fine à la fois, préparée par tranches de 2 ms : pas d’à-coup (sans attendre à moins de 1 km)
             for(const c of terrChunks) {
                 const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, lv = d2 < 2250000 ? 0 : d2 < 11560000 ? 1 : 2;
-                if(!c.ms[lv] && (d2 < 1000000 || tBud-- > 0)) c.ms[lv] = c.mk(lv);
+                if(!c.ms[lv]) {
+                    if(d2 < 1000000) { c.ms[lv] = c.mk(lv); c.job = null; }
+                    else if(tBud > 0) {
+                        if(!c.job || c.jl !== lv) { c.job = c.warm(lv); c.jl = lv; }
+                        let q; do q = c.job.next(); while(!q.done && performance.now() - tW < 2);
+                        if(q.done) { c.ms[lv] = c.mk(lv); c.job = null; }
+                        tBud = 0;
+                    }
+                }
                 let sh = lv; while(!c.ms[sh]) sh++;
                 c.sh = sh;
                 for(let k = 0; k < 3; k++) if(c.ms[k]) c.ms[k].visible = k === sh;

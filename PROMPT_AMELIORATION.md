@@ -26,7 +26,7 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - **Reste à faire :** dans la ville 3D, les raccords des rues n° 187 à 192 avec le modèle (rampes en place, mais trottoirs et terrain encore irréguliers autour, surtout rue n° 187).
 - Garde des virages lisibles à grande vitesse : panneaux de virage, balises, réflecteurs la nuit.
 
-## Étape 2 : montagnes et dénivelés
+## Étape 2 : montagnes et dénivelés (faite)
 
 - Montagnes crédibles : crêtes, vallées, falaises, éboulis. Pas de bosses rondes ni de pointes isolées.
 - Matières selon la pente et l'altitude : herbe, terre, roche, neige, avec des transitions irrégulières et sans texture étirée sur les parois.
