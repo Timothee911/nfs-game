@@ -1240,6 +1240,42 @@
         }
         const freezeObj = (o) => { o.traverse(q => { q.updateMatrix(); q.matrixAutoUpdate = false; }); o.updateMatrixWorld(true); };
         const glv = (a) => 'vec3(' + a.map(v => v.toFixed(4)).join(', ') + ')';
+        // Lampadaires : les 12 plus proches éclairent réellement route, sol, voitures, herbe et murs (xyz = ampoule, w = intensité, nulle le jour)
+        const LAMPS = { n: 12, u: [], all: [], hash: new Map(), lens: null, halo: null };
+        for(let i = 0; i < LAMPS.n; i++) LAMPS.u.push(new THREE.Vector4(0, -1e4, 0, 0));
+        ['physical', 'standard', 'phong', 'lambert'].forEach(k => { THREE.ShaderLib[k].uniforms.uLamp = { value: LAMPS.u }; });   // chaque matière copie la liste, mais partage les vecteurs
+        THREE.ShaderChunk.lights_pars_begin += `
+            uniform vec4 uLamp[ ${LAMPS.n} ];
+            // direction (repère caméra) et force de la lampe au point p : cône vers le bas, atténuation douce jusqu'à 34 m
+            float lampAt( const in vec4 L, const in vec3 p, out vec3 dir ) {
+                vec3 v = ( viewMatrix * vec4( L.xyz, 1.0 ) ).xyz - p; float d2 = dot( v, v ); dir = v / sqrt( d2 );
+                float up = dot( dir, viewMatrix[ 1 ].xyz ), e = max( 0.0, 1.0 - d2 / 1156.0 );
+                return L.w * smoothstep( 0.12, 0.6, up ) * 420.0 / ( d2 + 40.0 ) * e * e;
+            }
+            #define LAMP_COL vec3( 1.0, 0.70, 0.40 )\n`;
+        THREE.ShaderChunk.lights_fragment_end += `
+            if( uLamp[ 0 ].w > 0.0 ) for( int i = 0; i < ${LAMPS.n}; i ++ ) {
+                IncidentLight lampL; float la = lampAt( uLamp[ i ], geometry.position, lampL.direction );
+                if( la > 0.002 ) { lampL.color = LAMP_COL * la; lampL.visible = true; RE_Direct( lampL, geometry, material, reflectedLight ); }
+            }\n`;
+        THREE.ShaderChunk.lights_lambert_vertex += `
+            if( uLamp[ 0 ].w > 0.0 ) for( int i = 0; i < ${LAMPS.n}; i ++ ) {
+                vec3 ld; float la = lampAt( uLamp[ i ], mvPosition.xyz, ld ) * PI * 0.45, ln = dot( normalize( transformedNormal ), ld );
+                vLightFront += LAMP_COL * la * max( 0.0, ln );
+                #ifdef DOUBLE_SIDED
+                    vLightBack += LAMP_COL * la * max( 0.0, - ln );
+                #endif
+            }\n`;
+        function updateLamps() {
+            const n = ROADU.uNight.value, U = LAMPS.u, on = n > 0.01;
+            if(LAMPS.lens) { LAMPS.lens.color.setRGB(0.32 + 3.2 * n, 0.33 + 2.2 * n, 0.34 + 1.1 * n); LAMPS.halo.opacity = 0.8 * n; }
+            if(!on) { if(U[0].w) U.forEach(v => { v.w = 0; }); return; }
+            const x = PL.x - Math.sin(PL.yaw) * 30, z = PL.z - Math.cos(PL.yaw) * 30, cx = Math.floor(x / 128), cz = Math.floor(z / 128), near = [];
+            for(let j = -1; j <= 1; j++) for(let i = -1; i <= 1; i++) { const l = LAMPS.hash.get((cx + i) * 4096 + cz + j); if(l) for(const L of l) { const d = Math.hypot(L[0] - x, L[2] - z); if(d < 128) near.push([d, L]); } }
+            near.sort((a, b) => a[0] - b[0]);
+            const m = Math.min(128, near.length > LAMPS.n ? near[LAMPS.n][0] : 128);   // chaque lampe s'éteint en douceur avant de quitter la liste
+            for(let i = 0; i < LAMPS.n; i++) { const e = near[i]; if(!e) { U[i].set(0, -1e4, 0, 0); continue; } const t = clamp((m - e[0]) / (m * 0.25), 0, 1); U[i].set(e[1][0], e[1][1], e[1][2], n * (i ? t * t * (3 - 2 * t) : Math.max(0.0001, t))); }
+        }
         THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n#endif';
         THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvec3 fogRel = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tfogDepth = length( fogRel );\n\tvFogSun = dot( fogRel / max( fogDepth, 0.001 ), ' + glv(SUN_DIR.toArray()) + ' );\n\tvFogY = cameraPosition.y + fogRel.y;\n#endif';
         THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n#endif';
@@ -4085,6 +4121,9 @@
         // au pixel (net et sans scintillement à toute distance), route mouillée sous la pluie, plots réfléchissants la nuit.
         // aR = (écart latéral, abscisse, distance à la coupe de début, de fin) en m ; aT = (type au début, à la fin, ligne discontinue, mode)
         // mode : 0 = cœur de carrefour, 1 = route, 2 = coin de carrefour (ligne de rive seule), 3 = lignes seules (route prioritaire)
+        const WIREU = { uPx: { value: 900 }, sz: new THREE.Vector2(), hash: new Map() };
+        // Un fil électrique passe-t-il à moins de r mètres (vu de dessus) ?
+        const wireNear = (x, z, r) => { const l = WIREU.hash.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if(l) for(const w of l) { const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((x - w[0]) * dx + (z - w[1]) * dz) / (dx * dx + dz * dz), 0, 1); if(Math.hypot(x - w[0] - dx * t, z - w[1] - dz * t) < r + w[4]) return true; } return false; };
         const ROADU = { uNight: { value: 0 }, uWet: { value: 0 }, mats: [] };
         function patchRoadShader(sh, det, W, only) {
             sh.uniforms.uDet = { value: det }; sh.uniforms.uRW = { value: W }; sh.uniforms.uDM = { value: det.mean };
@@ -4795,7 +4834,7 @@
             const postMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.5 });
             const reflGeo = new THREE.BoxGeometry(0.1, 0.06, 0.01).applyMatrix4(MX(0, 0.69, 0.255));
             const reflMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.55, 0.08) });   // catadioptre orange
-            const lamps = [], poles = [], wire = [], delin = [], chev = [];
+            const lamps = [], delin = [], chev = [];
             const wall = (rp, rn, ax, ay, az, bx, by, bz, h, nx, nz) => { rp.push(ax, ay, az, ax, ay + h, az, bx, by, bz, bx, by, bz, ax, ay + h, az, bx, by + h, bz); for(let q = 0; q < 6; q++) rn.push(nx, 0.15, nz); };
             roads.forEach(R => {
                 if(R.ghost) return;   // rues de la ville 3D : le modèle dessine déjà la chaussée
@@ -4925,29 +4964,17 @@
                     roadChunks.push({ his: part.map(c => c.hi), lo, cx, cz, near2: (800 + rad + 200) ** 2, far2: Math.max(...part.map(c => c.far2)) });
                 }
                 // Mobilier : lampadaires sur la rocade, poteaux et fils électriques, balises, chevrons dans les virages serrés
-                let prevPole = null;
                 for(let i = 0; i < R.n; i++) {
                     const nx = -R.tz[i], nz = R.tx[i];
-                    if(isCut(R, i)) { prevPole = null; continue; }
+                    if(isCut(R, i)) continue;
                     if(R.cls === 0 && i % 14 === 0 && !R.jn[i]) { const sd = (i / 14) % 2 ? 1 : -1, l = sd * (hw + 2.7); lamps.push(R.px[i] + nx * l, R.pz[i] + nz * l, nx * sd, nz * sd); }
                     if(R.urb && R.urb[i]) {   // ville : lampadaires de part et d'autre, ni poteaux ni balises
-                        prevPole = null;
                         if(R.cls === 1 && i % 8 === 0) {
                             const sd = (i / 8) % 2 ? 1 : -1, l = sd * (hw + 1.0), x = R.px[i] + nx * l, z = R.pz[i] + nz * l;
                             roadAt(x, z, R);
                             if(!Q.R || Q.dist > Q.R.hw + 4) lamps.push(x, z, nx * sd, nz * sd);
                         }
                         continue;
-                    }
-                    if(R.cls === 1 && i % 11 === 0) {
-                        if(R.jn[i]) prevPole = null;
-                        else {
-                            const l = -(hw + 5.2), x = R.px[i] + nx * l, z = R.pz[i] + nz * l, y = hAt(x, z);
-                            poles.push(x, y, z, Math.atan2(nx, nz));
-                            const cur = [-1, 1].map(s => [x + nx * s * 1.05, y + 9.05, z + nz * s * 1.05]);
-                            if(prevPole) cur.forEach((c, s) => { const p = prevPole[s], mid = [(p[0] + c[0]) / 2, (p[1] + c[1]) / 2 - 0.8, (p[2] + c[2]) / 2]; wire.push(p[0], p[1], p[2], mid[0], mid[1], mid[2], mid[0], mid[1], mid[2], c[0], c[1], c[2]); });
-                            prevPole = cur;
-                        }
                     }
                     if(R.jn[i] || sites.some(H => H.R === R && Math.abs(H.i - i) < 16)) continue;   // rien sur le parvis des planques
                     if(i % 12 === 6 && !R.rail[i]) [-1, 1].forEach(sd => { const l = sd * (hw + 1.3); delin.push(R.px[i] + nx * l, R.pz[i] + nz * l, Math.atan2(R.tx[i], R.tz[i])); });
@@ -5039,18 +5066,185 @@
             };
             const steelMat = new THREE.MeshStandardMaterial({ color: lin(0x8d949b), metalness: 0.8, roughness: 0.45 });
             dummy.scale.set(1, 1, 1);
-            // Lampadaires (le bras pointe vers la route), ampoules allumées
-            const lampGeo = mergeGeos([[new THREE.CylinderGeometry(0.08, 0.13, 9, 6), MX(0, 4.5, 0), 0x6f767d], [new THREE.BoxGeometry(2.4, 0.1, 0.1), MX(-1.15, 8.95, 0), 0x6f767d], [new THREE.BoxGeometry(0.8, 0.14, 0.34), MX(-2.2, 8.92, 0), 0x50555b]]);
-            const lampFill = k => { const x = lamps[k * 4], z = lamps[k * 4 + 1]; dummy.position.set(x, groundY(x, z), z); dummy.rotation.set(0, Math.atan2(-lamps[k * 4 + 3], lamps[k * 4 + 2]), 0); };
-            inst(lampGeo, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.5 }), lamps.length / 4, lampFill, false, 4000);
-            inst(new THREE.BoxGeometry(0.62, 0.06, 0.26).applyMatrix4(MX(-2.2, 8.83, 0)), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.3, 1.3) }), lamps.length / 4, lampFill, false, 4000);
-            const poleGeo = mergeGeos([[new THREE.CylinderGeometry(0.11, 0.16, 9.6, 5, 1, true), MX(0, 4.8, 0), 0x5a4735], [new THREE.BoxGeometry(0.14, 0.14, 2.5), MX(0, 9, 0), 0x4a3b2e]]);
-            inst(poleGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), poles.length / 4, k => { dummy.position.set(poles[k * 4], poles[k * 4 + 1], poles[k * 4 + 2]); dummy.rotation.set(0, poles[k * 4 + 3], 0); }, true, 3500);
-            const wg = new THREE.BufferGeometry();
-            wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-            const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x050607 }));
-            wires.frustumCulled = false;
-            scene.add(wires);
+            // ====== RÉSEAU ÉLECTRIQUE ET ÉCLAIRAGE ======
+            const spans = [];   // conducteurs : [ax, ay, az, bx, by, bz, flèche, rayon]
+            {
+                const V3 = (x, y, z) => new THREE.Vector3(x, y, z), Y = V3(0, 1, 0), hashSeg = (ax, az, bx, bz, w) => {
+                    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 12), seen = new Set(), S = [ax, az, bx, bz, w];
+                    for(let q = 0; q <= n; q++) for(const ox of [-28, 0, 28]) for(const oz of [-28, 0, 28]) { const k = (Math.floor((ax + (bx - ax) * q / n + ox) / 64) + 512) * 1024 + Math.floor((az + (bz - az) * q / n + oz) / 64) + 512; if(seen.has(k)) continue; seen.add(k); let l = WIREU.hash.get(k); if(!l) WIREU.hash.set(k, l = []); l.push(S); }
+                };
+                const solid = (x, z) => { const hk = (Math.floor(x / 16) + 512) * 1024 + Math.floor(z / 16) + 512; let t = treeHash.get(hk); if(!t) treeHash.set(hk, t = []); t.push(x, z); };
+                const wet = (x, z) => lakes.some(L => Math.hypot(L.x - x, L.z - z) < L.r && hAt(x, z) < L.level + 0.8), nearSite = (x, z, d) => sites.some(H => Math.hypot(H.bx - x, H.bz - z) < d);
+                // Croisement (vu de dessus) avec une ligne déjà posée
+                const lines2D = [], crosses = (a, b) => lines2D.some(([c, d]) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; });
+                // Fil : hauteur au point t (0..1), la flèche s est mesurée au milieu
+                const wy = (ay, by, s, t) => ay + (by - ay) * t - 4 * s * t * (1 - t);
+
+                // --- Lignes de campagne : poteaux en bois ou en béton, trois fils sur isolateurs et un câble torsadé plus bas ---
+                const wood = [], conc = [], trafo = [], ends = [], ARM = 9.35, ATT = [[0, ARM + 0.40, -1.15], [0, 10.72, 0], [0, ARM + 0.40, 1.15], [0, 7.25, 0.21]];
+                const okPole = (R, x, z, y0) => { roadAt(x, z); return !(Q.R && Q.dist < Q.R.hw + 3.6) && nodeDist(x, z) > 5 && urbanAt(x, z) === 0 && !nearSite(x, z, 34) && !wet(x, z) && Math.abs(meshY(x, z) - y0) < 6 && !radars.some(q => Math.hypot(q.x - x, q.z - z) < 14); };
+                roads.forEach(R => {
+                    if(R.cls !== 1 || R.city) return;
+                    const at = (i, sd) => { const l = sd * (R.hw + 5.2); return [R.px[i] - R.tz[i] * l, R.pz[i] + R.tx[i] * l]; }, free = (i, sd) => { if(i < 0 || i >= R.n || isCut(R, i) || R.jn[i] || R.urb && R.urb[i]) return false; const [x, z] = at(i, sd); return okPole(R, x, z, hAt(R.px[i], R.pz[i])); };
+                    let score = [0, 0]; for(let i = 5; i < R.n; i += 11) [-1, 1].forEach((sd, k) => { if(free(i, sd)) score[k]++; });
+                    const sd = score[1] > score[0] * 1.15 ? 1 : -1, mat = hash2(R.idx * 3.7, 11) < 0.4 ? conc : wood, G = Math.max(1, Math.round(44 / R.step)), list = []; let prev = null, next = Math.min(5, R.n - 1), rank = 0;
+                    for(let i = next; i < R.n; i++) {
+                        if(i < next || !free(i, sd)) continue;
+                        const [x, z] = at(i, sd), h1 = hash2(x, z), h2 = hash2(z, x), P = { x, z, i, y: meshY(x, z), yaw: Math.atan2(-R.tz[i] * -sd, R.tx[i] * -sd), lx: mat === wood ? (h1 - 0.5) * 0.045 : 0, lz: mat === wood ? (h2 - 0.5) * 0.045 : 0, deg: 0, mat, tr: false };
+                        // le côté « droite » des isolateurs reste le même d'un poteau à l'autre
+                        dummy.position.set(x, P.y - 0.3, z); dummy.rotation.set(P.lx, P.yaw, P.lz); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); P.at = ATT.map(a => V3(a[0], a[1] + 0.3, a[2]).applyMatrix4(dummy.matrix));
+                        if(prev) {
+                            const L = Math.hypot(x - prev.x, z - prev.z), sag = 0.35 + L * L * 0.00032; let ok = L < 118 && L > 14 && !crosses([prev.x, prev.z], [x, z]);
+                            for(let q = 1; ok && q < 24; q++) { const t = q / 24, px = prev.x + (x - prev.x) * t, pz = prev.z + (z - prev.z) * t, g = meshY(px, pz); roadAt(px, pz); if(urbanAt(px, pz) > 0 || nearSite(px, pz, 26) || wy(prev.at[3].y, P.at[3].y, sag * 1.25, t) - g < (Q.R && Q.dist < Q.R.hw + 1 ? 5.4 : 4.2)) ok = false; }
+                            if(ok) { P.at.forEach((b, k) => { const a = prev.at[k]; spans.push([a.x, a.y, a.z, b.x, b.y, b.z, k === 3 ? sag * 1.25 : sag, k === 3 ? 0.026 : 0.013]); }); hashSeg(prev.x, prev.z, x, z, 1.3); lines2D.push([[prev.x, prev.z], [x, z]]); prev.deg++; P.deg++; P.pv = prev; prev.nx = P; }
+                        }
+                        list.push(P); prev = P; next = i + G;
+                    }
+                    list.forEach(P => {
+                        if(!P.deg) return;
+                        mat.push(P); solid(P.x, P.z);
+                        if(P.deg === 1) {   // bout de ligne : hauban ancré au sol, dans le prolongement
+                            const o = P.nx || P.pv, l = Math.hypot(P.x - o.x, P.z - o.z), gx = P.x + (P.x - o.x) / l * 5.5, gz = P.z + (P.z - o.z) / l * 5.5; roadAt(gx, gz);
+                            if(!(Q.R && Q.dist < Q.R.hw + 2) && nodeDist(gx, gz) > 3) { const a = V3(0, 9.0, 0).applyMatrix4(dummy.matrix.compose(V3(P.x, P.y, P.z), new THREE.Quaternion(), V3(1, 1, 1))); spans.push([a.x, a.y, a.z, gx, meshY(gx, gz) - 0.1, gz, 0, 0.012]); }
+                        }
+                        if(P.deg === 2 && ++rank % 9 === 4) trafo.push(P);
+                    });
+                });
+                const cyl = (r0, r1, h, n, open) => new THREE.CylinderGeometry(r0, r1, h, n, 1, !!open);
+                const fillP = (L) => (k) => { const P = L[k]; dummy.position.set(P.x, P.y - 0.3, P.z); dummy.rotation.set(P.lx, P.yaw, P.lz); dummy.scale.set(1, 1, 1); };
+                // Bois : veines verticales et fentes ; béton : taches et coulures (calculées dans la matière, sans image)
+                const grain = (m, wd) => { m.onBeforeCompile = (sh) => {
+                    sh.vertexShader = 'varying vec3 vGr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGr = position;');
+                    sh.fragmentShader = 'varying vec3 vGr;\nfloat gh( vec2 p ) { return fract( sin( dot( p, vec2( 12.99, 78.23 ) ) ) * 43758.5 ); }\nfloat gn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( gh( i ), gh( i + vec2( 1.0, 0.0 ) ), f.x ), mix( gh( i + vec2( 0.0, 1.0 ) ), gh( i + 1.0 ), f.x ), f.y ); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+                        { float an = atan( vGr.z, vGr.x ), fd = 1.0 - smoothstep( 15.0, 60.0, length( vViewPosition ) );
+                        ${wd ? 'float g = gn( vec2( an * 9.0, vGr.y * 1.1 ) ) * 0.6 + gn( vec2( an * 26.0, vGr.y * 3.0 ) ) * 0.4; diffuseColor.rgb *= mix( 1.0, 0.55 + 0.9 * g, fd ) * ( 0.72 + 0.28 * smoothstep( 0.3, 2.2, vGr.y ) );' : 'float g = gn( vec2( an * 3.0, vGr.y * 0.7 ) ) * 0.6 + gn( vec2( an * 14.0, vGr.y * 9.0 ) ) * 0.4; diffuseColor.rgb *= mix( 1.0, 0.78 + 0.44 * g, fd ) * ( 0.75 + 0.25 * smoothstep( 0.2, 1.6, vGr.y ) );'} }`); };
+                    m.customProgramCacheKey = () => 'grain' + (wd ? 1 : 0); return m; };
+                const woodM = grain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), true), concM = grain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), false);
+                const arm = (y, c, w) => [new THREE.BoxGeometry(0.11, w, 2.6), MX(0.13, y, 0), c];
+                inst(mergeGeos([[cyl(0.105, 0.165, 10.75, 9), MX(0, 5.375, 0), 0x5d5145], arm(ARM + 0.3, 0x564b40, 0.13)]), woodM, wood.length, fillP(wood), true, 3500);
+                inst(mergeGeos([[cyl(0.10, 0.20, 10.75, 4), MX(0, 5.375, 0, 0, Math.PI / 4), 0x8f8b81], arm(ARM + 0.3, 0x8f9498, 0.10)]), concM, conc.length, fillP(conc), true, 3500);
+                // Détails visibles de près : isolateurs à jupes, jambes de force, colliers, support du câble bas
+                const insul = (x, y, z) => [[cyl(0.018, 0.018, 0.2, 5), MX(x, y - 0.28, z), 0x5b6066], ...[0, 1, 2].map(k => [cyl(0.035, 0.075 - k * 0.012, 0.055, 9), MX(x, y - 0.19 + k * 0.065, z), 0x5d2f1c]), [cyl(0.03, 0.03, 0.06, 7), MX(x, y - 0.01, z), 0x5d2f1c]];
+                const all = wood.concat(conc);
+                inst(mergeGeos([...insul(0.0, ARM + 0.7, -1.15), ...insul(0.0, 11.02, 0), ...insul(0.0, ARM + 0.7, 1.15),
+                    [new THREE.BoxGeometry(0.02, 1.05, 0.045), MX(0.17, ARM - 0.02, 0.42, 0.98), 0x6b7177], [new THREE.BoxGeometry(0.02, 1.05, 0.045), MX(0.17, ARM - 0.02, -0.42, -0.98), 0x6b7177],
+                    [cyl(0.155, 0.155, 0.06, 9), MX(0, 7.75, 0), 0x6b7177], [new THREE.BoxGeometry(0.05, 0.05, 0.22), MX(0, 7.62, 0.16), 0x55595e], [new THREE.BoxGeometry(0.004, 0.22, 0.16), MX(0.17, 2.3, 0), 0xd9b21c]]), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.15, roughness: 0.35 }), all.length, fillP(all), false, 420);
+                // Transformateur sur poteau : cuve à ailettes, traversées, fils de descente
+                inst(mergeGeos([[cyl(0.33, 0.33, 0.95, 14), MX(-0.56, 8.35, 0), 0x8b9499], [cyl(0.36, 0.36, 0.05, 14), MX(-0.56, 8.84, 0), 0x767f84], [cyl(0.35, 0.35, 0.05, 14), MX(-0.56, 7.9, 0), 0x767f84], [new THREE.BoxGeometry(0.4, 0.08, 0.12), MX(-0.16, 8.7, 0), 0x60676c], [new THREE.BoxGeometry(0.4, 0.08, 0.12), MX(-0.16, 8.0, 0), 0x60676c],
+                    ...[...Array(9)].map((_, k) => { const a = Math.PI * (0.55 + k * 0.1125); return [new THREE.BoxGeometry(0.1, 0.7, 0.015), MX(-0.56 + Math.cos(a) * 0.36, 8.35, Math.sin(a) * 0.36, 0, -a), 0x7b858a]; }), ...[-0.18, 0, 0.18].flatMap(z => [[cyl(0.03, 0.05, 0.26, 7), MX(-0.56, 8.98, z), 0x5d2f1c], [new THREE.BoxGeometry(0.012, 1.0, 0.012), MX(-0.36, 9.35, z * 3.2, z * 2.2, 0, -0.38), 0x16181a]])]), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 }), trafo.length, fillP(trafo), true, 1200);
+
+                // --- Grandes lignes : pylônes en treillis entre les villes, six conducteurs et un câble de garde ---
+                const pyl = [], huts = [], PH = [[21.5, 5.2], [26.5, 6.4], [31.5, 4.4]], ATP = PH.flatMap(([y, z]) => [[y - 2.15, -z], [y - 2.15, z]]).concat([[36, 0]]);
+                const cc = cities.map(C => [(C.bx0 + C.bx1) / 2, (C.bz0 + C.bz1) / 2]), pairs = []; for(let a = 0; a < cc.length; a++) for(let b = a + 1; b < cc.length; b++) pairs.push([Math.hypot(cc[a][0] - cc[b][0], cc[a][1] - cc[b][1]), a, b]); pairs.sort((p, q) => p[0] - q[0]);
+                const spotOK = (x, z) => { if(sdfAt(x, z) < 60 || urbanAt(x, z) > 0 || nearSite(x, z, 70) || wet(x, z) || nodeDist(x, z) < 25) return false; roadAt(x, z); if(Q.R && Q.dist < Q.R.hw + 14) return false; const e = 5; return Math.hypot(hAt(x + e, z) - hAt(x - e, z), hAt(x, z + e) - hAt(x, z - e)) < 5.5 && hAt(x, z) < 330; };
+                const lineTo = (P, dir) => { const out = []; let leg = 0, x = P[0][0], z = P[0][1];   // avance de portée en portée ; portée plus courte si le relief ou une route l'impose
+                    out.push({ x, z, y: meshY(x, z) });
+                    while(leg < P.length - 1) {
+                        const T = P[leg + 1], L = Math.hypot(T[0] - x, T[1] - z), ux = (T[0] - x) / L, uz = (T[1] - z) / L, A = out[out.length - 1]; let got = null;
+                        const tryS = (s) => { const X = x + ux * s, Z = z + uz * s; if(!spotOK(X, Z)) return null; const y = meshY(X, Z), sag = s * s * 0.00013; for(let q = 1; q < 14; q++) { const t = q / 14, gx = x + ux * s * t, gz = z + uz * s * t; if(urbanAt(gx, gz) > 0 || nearSite(gx, gz, 45) || wy(A.y + 19.3, y + 19.3, sag, t) - hAt(gx, gz) < 13.5) return null; } return { x: X, z: Z, y }; };
+                        if(L < 280) { got = tryS(L); if(got) leg++; }
+                        if(!got) for(let s = Math.min(265, L - 90); s >= 90 && !got; s -= 12) got = tryS(s);
+                        if(!got) return null;
+                        out.push(got); x = got.x; z = got.z; if(out.length > 120) return null;
+                    }
+                    return out; };
+                let nLines = 0; const taken = [];
+                for(const [, a, b] of pairs) {
+                    if(nLines >= 3) break;
+                    const A = cc[a], B = cc[b], L = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L; let best = null;
+                    for(const o of [0, 350, -350, 700, -700, 1100, -1100, 1600, -1600, 2200, -2200]) {
+                        const M = [(A[0] + B[0]) / 2 + nx * o, (A[1] + B[1]) / 2 + nz * o], edge = (C) => { const l = Math.hypot(M[0] - C[0], M[1] - C[1]); for(let d = 200; d < l; d += 25) { const x = C[0] + (M[0] - C[0]) * d / l, z = C[1] + (M[1] - C[1]) * d / l; if(d + 130 < l && urbanAt(x, z) === 0) { let q = d + 60; for(; q < d + 700; q += 20) { const X = C[0] + (M[0] - C[0]) * q / l, Z = C[1] + (M[1] - C[1]) * q / l; if(spotOK(X, Z)) return [X, Z]; } return null; } } return null; };
+                        let m = null; for(let q = 0; q < 40 && !m; q++) { const a = q * 2.4, d = q * 9, X = M[0] + Math.cos(a) * d, Z = M[1] + Math.sin(a) * d; if(spotOK(X, Z)) m = [X, Z]; }
+                        const e0 = edge(A), e1 = edge(B); if(!m || !e0 || !e1) continue;
+                        if(taken.some(([c, d]) => { const f = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), hit = (p, q) => f(p, q, c) * f(p, q, d) < 0 && f(c, d, p) * f(c, d, q) < 0; return hit(e0, m) || hit(m, e1); })) continue;   // deux grandes lignes ne se croisent pas
+                        best = lineTo([e0, m, e1]); if(best) { taken.push([e0, m], [m, e1]); break; }
+                    }
+                    if(!best) continue;
+                    nLines++;
+                    best.forEach((P, k) => { const p = best[Math.max(0, k - 1)], n = best[Math.min(best.length - 1, k + 1)], l = Math.hypot(n.x - p.x, n.z - p.z); P.yaw = Math.atan2((n.z - p.z) / l, -(n.x - p.x) / l); P.nz = [Math.sin(P.yaw), Math.cos(P.yaw)]; pyl.push(P); [-1, 1].forEach(a => [-1, 1].forEach(b => solid(P.x + (a * P.nz[1] + b * P.nz[0]) * 2.9, P.z + (-a * P.nz[0] + b * P.nz[1]) * 2.9)));
+                        P.at = ATP.map(([y, z]) => V3(P.x + P.nz[0] * z, P.y + y, P.z + P.nz[1] * z));
+                        if(k) { const L = Math.hypot(P.x - p.x, P.z - p.z); p.at.forEach((a, q) => { const e = P.at[q]; spans.push([a.x, a.y, a.z, e.x, e.y, e.z, L * L * (q === 6 ? 0.0001 : 0.00013), q === 6 ? 0.018 : 0.032]); }); hashSeg(p.x, p.z, P.x, P.z, 7); } });
+                    [[best[0], best[1]], [best[best.length - 1], best[best.length - 2]]].forEach(([P, o]) => {   // extrémités : la ligne descend dans un poste
+                        const l = Math.hypot(P.x - o.x, P.z - o.z), ux = (P.x - o.x) / l, uz = (P.z - o.z) / l; let H = null;
+                        for(const [d, e] of [[26, 0], [26, 9], [26, -9], [20, 14], [20, -14], [16, 0], [-16, 16], [-16, -16]]) { const x = P.x + ux * d - uz * e, z = P.z + uz * d + ux * e; roadAt(x, z); if(!H && !(Q.R && Q.dist < Q.R.hw + 7) && nodeDist(x, z) > 9 && urbanAt(x, z) === 0 && !nearSite(x, z, 40) && !wet(x, z)) H = { x, z }; }
+                        if(!H) return;
+                        H.yaw = Math.atan2(P.x - H.x, P.z - H.z); H.y = meshY(H.x, H.z); huts.push(H); hashSeg(P.x, P.z, H.x, H.z, 5); const c = Math.cos(H.yaw), sn = Math.sin(H.yaw);
+                        [-1.6, 0, 1.6].forEach(q => { for(const d of [-1.2, 1.2]) solid(H.x + c * q + sn * d, H.z - sn * q + c * d); });
+                        [0, 2, 4].forEach((q, k) => [0, 1].forEach(w => { const a = P.at[q + w], X = (k - 1) * 1.1 + (w - 0.5) * 0.35, Z = 0.9; spans.push([a.x, a.y, a.z, H.x + c * X + sn * Z, H.y + 3.62, H.z - sn * X + c * Z, 0.9, 0.026]); }));
+                    });
+                }
+                // Treillis : chaque barre est un prisme à trois faces, épaissi au loin pour rester net au lieu de clignoter
+                {
+                    const pos = [], nor = [], off = [], bar = (a, b, r) => { const d = b.clone().sub(a).normalize(), u = d.clone().cross(Math.abs(d.y) > 0.9 ? V3(1, 0, 0) : Y).normalize(), v = d.clone().cross(u); for(let k = 0; k < 3; k++) { const o = [k, k + 1].map(q => u.clone().multiplyScalar(Math.cos(q * 2.0944) * r).addScaledVector(v, Math.sin(q * 2.0944) * r)), n = o[0].clone().add(o[1]).normalize(); [[a, 0], [b, 0], [b, 1], [a, 0], [b, 1], [a, 1]].forEach(([p, q]) => { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); off.push(o[q].x, o[q].y, o[q].z); }); } };
+                    const W = (y) => y < 20 ? 3.0 - (3.0 - 1.05) * y / 20 : 1.05 - 0.45 * (y - 20) / 13, C = (y, k) => { const w = W(y); return V3([-w, w, w, -w][k & 3], y, [-w, -w, w, w][k & 3]); };
+                    const LV = [-0.6, 5.5, 10.6, 14.8, 18.2, 21.5, 24, 26.5, 29, 31.5, 33];
+                    for(let q = 0; q < LV.length - 1; q++) for(let k = 0; k < 4; k++) { bar(C(LV[q], k), C(LV[q + 1], k), q < 5 ? 0.095 : 0.07); bar(C(LV[q], k), C(LV[q + 1], k + 1), 0.04); bar(C(LV[q], k + 1), C(LV[q + 1], k), 0.04); bar(C(LV[q + 1], k), C(LV[q + 1], k + 1), 0.045); }
+                    for(let k = 0; k < 4; k++) bar(C(33, k), V3(0, 36, 0), 0.05);
+                    PH.forEach(([y, z]) => [-1, 1].forEach(e => { const w = W(y), t = V3(0, y, e * z); [-1, 1].forEach(x => { bar(V3(x * w, y, e * w), t, 0.05); bar(V3(x * W(y + 1.9), Math.min(33, y + 1.9), e * W(y + 1.9)), t, 0.04); bar(V3(x * w * 0.5, y, e * (w + z) / 2), V3(x * W(y + 1.9) * 0.5, y + 0.95, e * (W(y + 1.9) + z) / 2), 0.03); }); }));
+                    const g = new THREE.BufferGeometry(); [['position', pos], ['normal', nor], ['aO', off]].forEach(([n, a]) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)));
+                    const m = new THREE.MeshStandardMaterial({ color: lin(0x6a7278), metalness: 0.4, roughness: 0.6, side: THREE.DoubleSide }), D = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+                    const pt = (dep) => (sh) => { sh.uniforms.uPx = WIREU.uPx; sh.vertexShader = 'attribute vec3 aO;\nuniform float uPx;\n' + sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + aO * ${dep ? '1.3' : 'max( 1.0, min( 0.3, 0.55 * length( ( modelViewMatrix * instanceMatrix * vec4( position, 1.0 ) ).xyz ) / uPx ) / length( aO ) )'};`); };
+                    m.onBeforeCompile = pt(false); D.onBeforeCompile = pt(true); m.customProgramCacheKey = () => 'pylon'; D.customProgramCacheKey = () => 'pylonD';
+                    const n0 = propChunks.length; inst(g, m, pyl.length, k => { const P = pyl[k]; dummy.position.set(P.x, P.y, P.z); dummy.rotation.set(0, P.yaw, 0); dummy.scale.set(1, 1, 1); }, true, 5200); for(let k = n0; k < propChunks.length; k++) propChunks[k].im.customDepthMaterial = D;
+                    const str = []; PH.forEach(([y, z]) => [-1, 1].forEach(e => { str.push([cyl(0.025, 0.025, 2.1, 5), MX(0, y - 1.05, e * z), 0x50565b]); for(let k = 0; k < 9; k++) str.push([cyl(0.05, 0.15, 0.09, 8), MX(0, y - 0.35 - k * 0.17, e * z), 0x6f8f8a]); }));
+                    [-1, 1].forEach(a => [-1, 1].forEach(b => str.push([new THREE.BoxGeometry(0.9, 0.9, 0.9), MX(a * 3.02, 0.02, b * 3.02), 0x9a978e]))); str.push([new THREE.BoxGeometry(0.5, 0.36, 0.02), MX(0, 2.6, -2.8), 0xe0b81e]);
+                    inst(mergeGeos(str), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.4 }), pyl.length, k => { const P = pyl[k]; dummy.position.set(P.x, P.y, P.z); dummy.rotation.set(0, P.yaw, 0); }, false, 900);
+                    // Poste au pied de la dernière portée
+                    inst(mergeGeos([[new THREE.BoxGeometry(5.2, 1.2, 3.6), MX(0, -0.45, 0), 0x6f6c66], [new THREE.BoxGeometry(4.6, 2.7, 3), MX(0, 1.4, 0), 0x8f8775], [new THREE.BoxGeometry(5, 0.18, 3.4), MX(0, 2.84, 0), 0x6d6f70], [new THREE.BoxGeometry(1.5, 2.0, 0.06), MX(-1, 1.12, 1.52), 0x4e6152], [new THREE.BoxGeometry(1.0, 0.7, 0.06), MX(1.2, 1.75, 1.52), 0x3b3f42], [new THREE.BoxGeometry(0.34, 0.3, 0.02), MX(-1, 1.6, 1.57), 0xe0b81e], ...[-1.1, 0, 1.1].flatMap(x => [-0.175, 0.175].map(d => [cyl(0.05, 0.11, 0.7, 8), MX(x + d, 3.27, 0.9), 0x5d2f1c]))]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), huts.length, k => { const H = huts[k]; dummy.position.set(H.x, H.y, H.z); dummy.rotation.set(0, H.yaw, 0); }, true, 1800);
+                }
+
+                // --- Conducteurs : rubans face à la caméra, tendus par leur poids. Largeur réelle de près ; au loin, jamais moins d'un pixel,
+                // et c'est l'opacité qui baisse : le fil s'estompe au lieu de clignoter ---
+                {
+                    const NS = 14, p = [], ix = []; for(let k = 0; k <= NS; k++) { p.push(k / NS, -1, 0, k / NS, 1, 0); if(k) { const o = k * 2 - 2; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+                    const mat = new THREE.MeshBasicMaterial({ color: lin(0x23262a), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+                    mat.onBeforeCompile = (sh) => {
+                        sh.uniforms.uTime = treeUni.uTime; sh.uniforms.uPx = WIREU.uPx; sh.uniforms.uNight = ROADU.uNight;
+                        sh.vertexShader = 'attribute vec3 iA;\nattribute vec3 iB;\nattribute vec2 iS;\nuniform float uTime, uPx;\nvarying float vD, vW, vF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+                            float t = position.x, q = t * ( 1.0 - t );
+                            vec3 dA = iB - iA, transformed = iA + dA * t; transformed.y -= 4.0 * iS.x * q;
+                            transformed.xz += normalize( vec2( - dA.z, dA.x ) + 1e-5 ) * sin( uTime * 1.3 + iA.x * 0.7 + iA.y * 2.0 ) * iS.x * q * 0.22;   // léger balancement`)
+                            .replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+                            vec3 tg = ( modelViewMatrix * vec4( dA - vec3( 0.0, 4.0 * iS.x * ( 1.0 - 2.0 * t ), 0.0 ), 0.0 ) ).xyz, sd = normalize( cross( tg, mvPosition.xyz ) + vec3( 0.0, 1e-6, 0.0 ) );
+                            float dep = length( mvPosition.xyz ), w = iS.y * uPx / dep, hw = max( w, 0.5 ) + 1.0;   // demi-largeur en pixels
+                            vD = position.y * hw; vW = w; vF = 1.0 - smoothstep( 0.55, 1.0, dep / ( iS.y > 0.025 ? 3600.0 : 1500.0 ) );
+                            mvPosition.xyz += sd * position.y * hw * dep / uPx;
+                            gl_Position = projectionMatrix * mvPosition;`);
+                        sh.fragmentShader = 'uniform float uNight;\nvarying float vD, vW, vF;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= 1.0 - 0.8 * uNight; diffuseColor.a *= clamp( max( vW, 0.5 ) + 0.5 - abs( vD ), 0.0, 1.0 ) * min( 1.0, max( 2.6 * vW, 0.16 ) ) * vF;');
+                    };
+                    const cells = new Map(); spans.forEach(S => { const big = S[7] > 0.025 && S[7] !== 0.026, k = Math.floor((S[0] + S[3]) / 2048) + ':' + Math.floor((S[2] + S[5]) / 2048) + big; let c = cells.get(k); if(!c) cells.set(k, c = { big, l: [] }); c.l.push(S); });
+                    cells.forEach(({ big, l }) => {
+                        const g = new THREE.InstancedBufferGeometry(), b = new THREE.Box3(), A = (n, f) => new THREE.InstancedBufferAttribute(new Float32Array(l.flatMap(f)), n);
+                        g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.setAttribute('iA', A(3, S => S.slice(0, 3))); g.setAttribute('iB', A(3, S => S.slice(3, 6))); g.setAttribute('iS', A(2, S => S.slice(6, 8))); g.instanceCount = l.length;
+                        l.forEach(S => { b.expandByPoint(V3(S[0], S[1], S[2])); b.expandByPoint(V3(S[3], S[4], S[5])); b.expandByPoint(V3(S[0], S[1] - S[6], S[2])); }); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 3;
+                        const m = new THREE.Mesh(g, mat); m.name = 'fils'; scene.add(m); const c = g.boundingSphere.center; propChunks.push({ im: m, cx: c.x, cz: c.z, far2: ((big ? 3600 : 1500) + g.boundingSphere.radius) ** 2 });
+                    });
+                }
+
+                // --- Lampadaires : aussi un ou deux à chaque carrefour de campagne, dans l'angle, bras vers la chaussée ---
+                NODES.forEach(N => {
+                    if(urbanAt(N.x, N.z) > 0 || N.fil.length < 3) return;
+                    let n = 0; const c = N.fil.filter(F => !F.A.urb && !F.B.urb && F.pts.length > 2).sort((a, b) => a.pts.length - b.pts.length);
+                    for(const F of c) { if(n >= 2) break; const p = F.pts[F.pts.length >> 1], d = p.w + 1.6, x = p.x + p.nx * d, z = p.z + p.nz * d; roadAt(x, z); if(Q.R && Q.dist < Q.R.hw + 1 || nodeDist(x, z) < 0.8 || nearSite(x, z, 24) || wet(x, z) || wireNear(x, z, 2)) continue; lamps.push(x, z, p.nx, p.nz); n++; }
+                });
+                // Mât conique sur embase, crosse courbe, tête plate à LED
+                const curve = [[0, 8.2], [-0.12, 8.65], [-0.45, 8.98], [-0.95, 9.12], [-1.75, 9.14]], seg = curve.slice(1).map((b, k) => { const a = curve[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [cyl(0.05 - k * 0.004, 0.055 - k * 0.004, l + 0.03, 7, true), MX((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, 0, 0, Math.atan2(-(b[0] - a[0]), b[1] - a[1])), 0x5c646b]; });
+                const lampGeo = mergeGeos([[cyl(0.055, 0.105, 8.2, 9, true), MX(0, 4.1, 0), 0x5c646b], [cyl(0.15, 0.17, 0.75, 9), MX(0, 0.35, 0), 0x4a5157], [new THREE.BoxGeometry(0.42, 0.05, 0.42), MX(0, 0.01, 0), 0x3f4448], ...seg, [new THREE.BoxGeometry(0.85, 0.075, 0.3), MX(-2.12, 9.13, 0), 0x4d555b], [new THREE.BoxGeometry(0.3, 0.06, 0.2), MX(-1.95, 9.19, 0), 0x3d4449]]);
+                const NL = lamps.length / 4, lampFill = k => { const x = lamps[k * 4], z = lamps[k * 4 + 1]; dummy.position.set(x, groundY(x, z), z); dummy.rotation.set(0, Math.atan2(-lamps[k * 4 + 3], lamps[k * 4 + 2]), 0); dummy.scale.set(1, 1, 1); };
+                inst(lampGeo, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.45 }), NL, lampFill, true, 3000);
+                LAMPS.lens = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                inst(new THREE.BoxGeometry(0.62, 0.03, 0.24).applyMatrix4(MX(-2.2, 9.08, 0)), LAMPS.lens, NL, lampFill, false, 4500);
+                const haloT = makeTex(64, 64, (g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,214,150,1)'); q.addColorStop(0.12, 'rgba(255,190,110,0.5)'); q.addColorStop(0.4, 'rgba(255,170,80,0.12)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, w, w); }, 0, 0, true);
+                LAMPS.halo = new THREE.PointsMaterial({ map: haloT, size: 5, sizeAttenuation: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+                const hc = new Map();
+                for(let k = 0; k < NL; k++) {
+                    const x = lamps[k * 4] - 2.2 * lamps[k * 4 + 2], z = lamps[k * 4 + 1] - 2.2 * lamps[k * 4 + 3], y = groundY(lamps[k * 4], lamps[k * 4 + 1]) + 9.0, L = [x, y, z]; LAMPS.all.push(L);
+                    const h = Math.floor(x / 128) * 4096 + Math.floor(z / 128); let l = LAMPS.hash.get(h); if(!l) LAMPS.hash.set(h, l = []); l.push(L);
+                    const q = Math.floor(x / 1024) + ':' + Math.floor(z / 1024); l = hc.get(q); if(!l) hc.set(q, l = []); l.push(x, y - 0.1, z);
+                }
+                hc.forEach(l => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l, 3)); g.computeBoundingSphere(); g.boundingSphere.radius += 4; const m = new THREE.Points(g, LAMPS.halo); m.onBeforeRender = () => {}; scene.add(m); propChunks.push({ im: m, cx: g.boundingSphere.center.x, cz: g.boundingSphere.center.z, far2: 3200 * 3200, night: true }); });
+                WIREU.stats = { wood, conc, trafo, pyl, huts, spans, nLines, ATT };
+            }
             // Panneaux et balises rétroréfléchissants : ils s'éclairent la nuit
             const reflect = (map) => { const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 }); ROADU.mats.push(m); return m; };
             // Balises blanches à bande réfléchissante, chevrons jaunes côté extérieur des virages
@@ -5774,7 +5968,9 @@
                 const stand = vnoise(x / 130 + 40, z / 130 - 12), vr = conif ? (rnd() < (stand > 0.55 ? 0.8 : 0.12) ? 3 : 0) + (q * 3 | 0) : stand > 0.6 && rnd() < 0.7 ? 11 + (q * 2 | 0) : q < 0.52 ? 6 + (q / 0.52 * 3 | 0) : q < 0.77 ? 9 : 10;
                 const sp = TREE_IS(vr), jeune = rnd() < 0.16 ? 0.35 + rnd() * 0.25 : 1;   // quelques jeunes arbres entre les grands
                 const hgt = jeune * (sp === 'sapin' ? 11 + rnd() * rnd() * 16 : sp === 'pin' ? 12 + rnd() * 10 : sp === 'bouleau' ? 9 + rnd() * 6 : 8 + rnd() * 8);
-                plant(x, z, hgt, 0.86 + rnd() * 0.3, vr, 0.78 + rnd() * 0.44);
+                const wid = 0.86 + rnd() * 0.3, tint = 0.78 + rnd() * 0.44;
+                if(wireNear(x, z, sp === 'sapin' ? 1 + hgt * 0.2 : 1.2 + hgt * 0.42)) return;   // tranchée dégagée sous les lignes électriques
+                plant(x, z, hgt, wid, vr, tint);
                 if(jeune < 1 && hgt < 5) return;   // un arbrisseau ne bloque pas la voiture
                 const hk = (Math.floor(x / 16) + 512) * 1024 + Math.floor(z / 16) + 512;
                 let t = treeHash.get(hk);
@@ -7005,7 +7201,7 @@
             sky.position.set(PL.x, 0, PL.z);
             sunLight.position.set(PL.x + SUN_OFFSET.x, PL.y + SUN_OFFSET.y, PL.z + SUN_OFFSET.z);
             sunLight.target.position.set(PL.x, PL.y, PL.z);
-            for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2; }
+            for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2 && (!c.night || ROADU.uNight.value > 0.01); }
             for(const c of cactusChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 1300 * 1300; }
             for(const c of treeChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 3650 * 3650; }
             let tBud = 1; const tW = performance.now();   // une dalle fine à la fois, préparée par tranches de 2 ms : pas d’à-coup (sans attendre à moins de 1 km)
@@ -7033,6 +7229,7 @@
             treeUni.uTime.value = time; updateTrees();   // le vent dans les arbres, modèles 3D autour de la caméra
             if(waterTex) waterTex.offset.set(time * 0.004, time * 0.0027);
             if(updateTufts) updateTufts();
+            updateLamps(); renderer.getDrawingBufferSize(WIREU.sz); WIREU.uPx.value = camera.projectionMatrix.elements[5] * WIREU.sz.y / 2;
         }
 
         const camLook = new THREE.Vector3(), camTmp = new THREE.Vector3();

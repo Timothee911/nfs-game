@@ -49,10 +49,10 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Mouvement dans le vent, et herbe couchée au passage de la voiture.
 - Aucun carré visible, aucune herbe qui surgit d'un coup, aucune herbe sur le bitume.
 
-## Étape 5 : poteaux, câbles et fils électriques
+## Étape 5 : poteaux, câbles et fils électriques (faite)
 
 - Poteaux en bois et en béton avec traverses, isolateurs et parfois un transformateur. Pylônes métalliques pour les grandes lignes.
-- Câbles en vraie courbe tendue par leur poids, accrochés exactement aux isolateurs, avec une épaisseur stable à l'écran : ils ne doivent ni clignoter ni disparaître (`wires` utilise aujourd'hui des lignes simples).
+- Câbles en vraie courbe tendue par leur poids, accrochés exactement aux isolateurs, avec une épaisseur stable à l'écran : ils ne doivent ni clignoter ni disparaître.
 - Espacement régulier, ligne qui suit la route et le relief, aucun poteau sur la chaussée, aucun câble qui traverse un arbre ou un immeuble.
 - Lampadaires en ville et aux carrefours, avec une vraie lumière la nuit.
 
