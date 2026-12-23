@@ -42,9 +42,9 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Léger mouvement dans le vent, ombres douces au sol, neige posée sur les branches en montagne.
 - Répartition naturelle : bosquets, clairières, lisières. Aucun arbre sur la route ou dans un bâtiment.
 
-## Étape 4 : herbe et végétation basse
+## Étape 4 : herbe et végétation basse (faite)
 
-- Herbe dense près de la voiture, qui se fond dans la couleur du sol au loin (`tuftTile`, `updateTufts`).
+- Herbe dense près de la voiture, qui se fond dans la couleur du sol au loin (`updateTufts`).
 - Brins fins et variés, hautes herbes au bord des routes, fleurs, buissons, cailloux, souches.
 - Mouvement dans le vent, et herbe couchée au passage de la voiture.
 - Aucun carré visible, aucune herbe qui surgit d'un coup, aucune herbe sur le bitume.

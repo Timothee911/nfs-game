@@ -4178,7 +4178,9 @@
             ['feuillu', 71, [0.125, 0.215, 0.040], 0.38], ['feuillu', 83, [0.150, 0.225, 0.045], 0.33], ['feuillu', 97, [0.105, 0.190, 0.048], 0.42],
             ['feuillu', 101, [0.520, 0.330, 0.055], 0.36], ['feuillu', 113, [0.420, 0.155, 0.045], 0.37],
             ['bouleau', 127, [0.330, 0.340, 0.060], 0.22], ['bouleau', 131, [0.200, 0.270, 0.055], 0.19],
-            ['sec', 139, [0.300, 0.250, 0.120], 0.62], ['sec', 149, [0.250, 0.235, 0.110], 0.55], ['sec', 151, [0.360, 0.270, 0.130], 0.72]];
+            ['sec', 139, [0.300, 0.250, 0.120], 0.62], ['sec', 149, [0.250, 0.235, 0.110], 0.55], ['sec', 151, [0.360, 0.270, 0.130], 0.72],
+            ['buisson', 163, [0.120, 0.200, 0.045], 0.62], ['buisson', 173, [0.170, 0.230, 0.060], 0.75], ['buisson', 181, [0.150, 0.150, 0.050], 0.55],
+            ['herbe', 191, [0.215, 0.245, 0.085], 0.9], ['souche', 197, [0.300, 0.220, 0.140], 0.9]];
         const TREE_IS = (v) => TREE_VARS[v][0], TREE_NEAR = [44, 56], TREE_MID = [116, 134], TREE_FAR = [3000, 3300];
         const prng = (s) => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
         // Planche de rameaux, 4 × 2 cases de 512 px, en gris clair (la teinte vient du modèle) :
@@ -4225,7 +4227,11 @@
             cell(4, () => { bark(0, 128, 150); bark(256, 140, 120); });
             cell(5, () => { bark(0, 222, 80, true); g.fillStyle = gray(60); g.fillRect(256, 0, 256, C); for(let i = 0; i < 2600; i++) { const x = 256 + R() * 256, y = R() * C, a = 1.2 + R(); line(x, y, x + Math.cos(a) * 24, y + Math.sin(a) * 24, 2.5, gray(35 + R() * 75)); } });
             cell(6, foliage(620, 15, 1, 0.95, 13));
-            cell(7, foliage(900, 17, 1, 0.8, 16));
+            cell(7, () => { for(let i = 0; i < 230; i++) {   // hautes herbes : tiges arquées et épis
+                const u = (R() + R() + R()) / 1.5 - 1, x = 256 + u * 62, h = (130 + R() * 340) * (1 - 0.6 * u * u), ln = (R() - 0.5) * 120 + u * 150, v = 70 + R() * 130, wd = 3 + R() * 3.5;
+                g.fillStyle = gray(v, R()); g.beginPath(); g.moveTo(x - wd / 2, 508); g.quadraticCurveTo(x + ln * 0.2, 508 - h * 0.6, x + ln, 508 - h); g.quadraticCurveTo(x + ln * 0.2 + wd, 508 - h * 0.6, x + wd / 2, 508); g.fill();
+                if(R() < 0.28) { g.fillStyle = gray(190 + R() * 50, 1.4); g.beginPath(); g.ellipse(x + ln, 508 - h, 4, 17, ln * 0.006, 0, 7); g.fill(); }
+            } });
             const d = g.getImageData(0, 0, C * 4, C * 2).data;   // pixels transparents : gris moyen du feuillage (pas de liseré au loin)
             for(let o = 0; o < d.length; o += 4) if(d[o + 3] < 12) { d[o] = d[o + 1] = d[o + 2] = 112; d[o + 3] = 0; }
             const t = new THREE.DataTexture(new Uint8Array(d.buffer), C * 4, C * 2, THREE.RGBAFormat);
@@ -4236,7 +4242,7 @@
         function treeModel(v, lod) {
             const [sp, seed, leaf0, rad] = TREE_VARS[v], leafC = leaf0.map(c => c * (sp === 'sapin' || sp === 'pin' ? 1.45 : 1.3)), R = prng(seed), pos = [], nor = [], uv = [], col = [], sn = [], idx = [], V3 = (x, y, z) => new THREE.Vector3(x, y, z);
             const UV = (k, u0, u1) => (u, w) => [((k % 4) + 0.012 + (u0 + (u1 - u0) * u) * 0.976) / 4, ((k >> 2) + 0.988 - w * 0.976) / 2];
-            const T = { bough: UV(0, 0, 1), pine: UV(1, 0, 1), leaf: UV(2, 0, 1), birch: UV(3, 0, 0.5), dry: UV(3, 0.505, 1), barkA: UV(4, 0, 0.49), barkB: UV(4, 0.51, 1), barkW: UV(5, 0, 0.49), core: UV(5, 0.51, 1), leaf2: UV(6, 0, 1), leaf3: UV(7, 0, 1) };
+            const T = { bough: UV(0, 0, 1), pine: UV(1, 0, 1), leaf: UV(2, 0, 1), birch: UV(3, 0, 0.5), dry: UV(3, 0.505, 1), barkA: UV(4, 0, 0.49), barkB: UV(4, 0.51, 1), barkW: UV(5, 0, 0.49), core: UV(5, 0.51, 1), leaf2: UV(6, 0, 1), tall: UV(7, 0, 1) };
             const vert = (p, n, q, c, s) => { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(q[0], q[1]); col.push(c[0], c[1], c[2]); sn.push(s); return pos.length / 3 - 1; };
             // branche : tube effilé suivant une ligne brisée
             const limb = (pts, r0, r1, sides, tex, c, rep) => {
@@ -4304,8 +4310,22 @@
                     const h = 1 - 2 * (k + 0.5) / per, a = k * 2.4 + R(), q = Math.sqrt(1 - h * h), o = V3(Math.cos(a) * q, h * 0.8, Math.sin(a) * q), p = c.clone().addScaledVector(o, r * (0.62 + R() * 0.34)), s = r * sz * (1.25 + R() * 0.5);
                     const d = (bi ? V3((R() - 0.5) * 0.5, -1, (R() - 0.5) * 0.5) : V3(R() - 0.5, R() - 0.5, R() - 0.5)).normalize(), sv = V3(R() - 0.5, (R() - 0.5) * 0.6, R() - 0.5).cross(d).normalize();
                     const ao = clamp(0.40 + 0.38 * (p.distanceTo(cen) / rad) + 0.30 * o.y + 0.25 * (p.y - 0.5), 0.3, 1.25) * (0.88 + R() * 0.24);
-                    card(p.clone().addScaledVector(d, -s / 2), d, sv, s, s * (bi ? 0.85 : 1), bi ? T.birch : R() < 0.45 ? T.leaf : R() < 0.5 ? T.leaf2 : T.leaf3, cen.clone().lerp(c, 0.45), ao);
+                    card(p.clone().addScaledVector(d, -s / 2), d, sv, s, s * (bi ? 0.85 : 1), bi ? T.birch : R() < 0.6 ? T.leaf : T.leaf2, cen.clone().lerp(c, 0.45), ao);
                 } });
+            } else if(sp === 'buisson') {   // buisson : masses de feuillage posées sur le sol
+                const nl = 5, per = near ? 13 : 5;
+                for(let i = 0; i < nl; i++) {
+                    const a = i * 2.4 + R(), q = i ? rad * (0.45 + R() * 0.25) : 0, r = (i ? 0.36 : 0.46) * (0.8 + R() * 0.4), c = V3(Math.cos(a) * q, r * (i ? 0.72 : 1.05), Math.sin(a) * q), cen = V3(0, 0.1, 0);
+                    if(near) limb([V3(0, -0.05, 0), c.clone().multiplyScalar(0.5), c], 0.022, 0.008, 4, T.barkB, [0.22, 0.17, 0.12]);
+                    for(let k = 0; k < per; k++) { const h = 1 - 1.5 * (k + 0.5) / per, b = k * 2.4 + R(), e = Math.sqrt(1 - h * h), p = c.clone().add(V3(Math.cos(b) * e * r * 0.75, h * r * 0.8, Math.sin(b) * e * r * 0.75)), sz = r * (near ? 0.95 : 1.5) * (0.85 + R() * 0.4), d = V3(R() - 0.5, R() * 0.7, R() - 0.5).normalize(), sv = V3(R() - 0.5, R() * 0.5, R() - 0.5).cross(d).normalize();
+                        card(p.addScaledVector(d, -sz / 2), d, sv, sz, sz, R() < 0.5 ? T.leaf : T.leaf2, cen, clamp(0.45 + p.y * 0.65, 0.35, 1.2) * (0.85 + R() * 0.3)); }
+                }
+            } else if(sp === 'herbe') {
+                const n = near ? 9 : 4; for(let i = 0; i < n; i++) { const a = i * 2.4, q = i ? 0.28 + R() * 0.3 : 0, b = a + 1.2 + R(), h = 0.6 + R() * 0.42; card(V3(Math.cos(a) * q, -0.03, Math.sin(a) * q), V3((R() - 0.5) * 0.3, 1, (R() - 0.5) * 0.3).normalize(), V3(Math.cos(b), 0, Math.sin(b)), h, h * (near ? 0.85 : 1.15), T.tall, V3(0, -0.6, 0), 0.8 + R() * 0.35); }
+            } else if(sp === 'souche') {
+                const ns = near ? 10 : 6, ring = (y, r0, w, c, sn0, up) => { const row = []; for(let k = 0; k <= ns; k++) { const a = k / ns * 6.2832, q = r0 * (1 + (y < 0.3 ? 0.35 * Math.max(0, Math.sin(a * 3 + 1)) : 0) + 0.05 * Math.sin(a * 5)); row.push(vert(V3(Math.cos(a) * q, y + (y > 0.8 ? 0.09 * Math.sin(a * 2 + 2) : 0), Math.sin(a) * q), up ? V3(0, 1, 0) : V3(Math.cos(a), 0.25, Math.sin(a)).normalize(), T.barkB(k / ns, w), c, sn0)); } return row; };
+                const A = ring(-0.15, 0.72, 0, [0.12, 0.09, 0.065], 0), B = ring(0.35, 0.5, 0.5, [0.24, 0.18, 0.13], 0), C = ring(0.95, 0.46, 1, [0.27, 0.20, 0.145], 0), D = ring(0.95, 0.46, 0.2, [0.62, 0.46, 0.29], 1, true), o = vert(V3(0, 0.93, 0), V3(0, 1, 0), T.barkB(0.5, 0.5), [0.42, 0.29, 0.17], 1);
+                for(let k = 0; k < ns; k++) { [[A, B], [B, C]].forEach(([p, q]) => idx.push(p[k], q[k], p[k + 1], p[k + 1], q[k], q[k + 1])); idx.push(D[k], o, D[k + 1]); }
             } else {   // arbuste sec du désert : tiges depuis le sol, rameaux grêles
                 const nb = near ? 9 : 5;
                 for(let i = 0; i < nb; i++) { const a = i * 2.4 + R(), o = 0.25 + R() * 0.55, L = 0.42 + R() * 0.25, d = V3(Math.cos(a) * o, 1, Math.sin(a) * o).normalize(), e = d.clone().multiplyScalar(L); if(near) limb([V3(0, -0.04, 0), e.clone().multiplyScalar(0.5).setY(L * 0.4), e], 0.018, 0.006, 4, T.barkB, [0.34, 0.27, 0.19]);
@@ -4318,9 +4338,9 @@
             return g;
         }
         const TREE_SNOW = 'float snA = 0.86 * vSn * ( gl_FrontFacing ? 1.0 : 0.16 ) * smoothstep( 0.02, 0.16, dot( diffuseColor.rgb, vec3( 0.34 ) ) + 0.05 );\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.79, 0.87 ), snA );';
-        // Images lointaines : chaque modèle est rendu de face et de côté, sans puis avec neige (16 colonnes × 4 lignes de 256 × 512)
+        // Images lointaines : chaque modèle est rendu de face et de côté, sans puis avec neige (une colonne par modèle × 4 lignes de 512 px)
         function bakeTrees(models, twig) {
-            const W = 256, H = 512, NV = TREE_VARS.length, rt = new THREE.WebGLRenderTarget(W * NV, H * 4, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, encoding: THREE.sRGBEncoding, format: THREE.RGBAFormat });
+            const NV = TREE_VARS.length, W = Math.floor(4096 / NV), H = 512, rt = new THREE.WebGLRenderTarget(W * NV, H * 4, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, encoding: THREE.sRGBEncoding, format: THREE.RGBAFormat });
             rt.texture.encoding = THREE.sRGBEncoding; rt.texture.anisotropy = 2;
             const mat = new THREE.MeshBasicMaterial({ map: twig, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, toneMapped: false, fog: false }), uS = { value: 0 };
             mat.onBeforeCompile = (sh) => { sh.uniforms.uS = uS; sh.vertexShader = 'attribute float aSn;\nuniform float uS;\nvarying float vSn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvSn = aSn * uS;'); sh.fragmentShader = 'varying float vSn;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n\t' + TREE_SNOW).replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n\tdiffuseColor.a = 1.0;'); };
@@ -4370,74 +4390,6 @@
             const C = m.instanceColor.array, q = m.count * 3; C[q] = t; C[q + 1] = t * (1.03 - 0.06 * ((L[k + 7] * 7) % 1)); C[q + 2] = t * 0.97;
             m.iS.array[m.count++] = L[k + 8];
         }
-        // Végétation basse peinte : 2 vignettes (buisson, herbes hautes)
-        function paintTreeAtlas() {
-            const CW = 512, CH = 1024, NV = 2, cv = document.createElement('canvas');
-            cv.width = CW * NV; cv.height = CH;
-            const g = cv.getContext('2d'), R = rnd;
-            const hsl = (h, s, l, a) => 'hsla(' + h.toFixed(0) + ',' + clamp(s, 0, 100).toFixed(0) + '%,' + clamp(l, 2, 92).toFixed(0) + '%,' + (a === undefined ? 1 : a) + ')';
-            g.lineCap = 'round';
-            const shade = (k) => {   // le bas du houppier est plus sombre (ombre propre)
-                g.globalCompositeOperation = 'source-atop';
-                const gr = g.createLinearGradient(0, CH * 0.05, 0, CH);
-                gr.addColorStop(0, 'rgba(255,240,200,0.10)'); gr.addColorStop(0.35, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.42)');
-                g.fillStyle = gr; g.fillRect(k * CW, 0, CW, CH);
-                g.globalCompositeOperation = 'source-over';
-            };
-            const crown = (k, cy, rx, ry, nl, lr0, nd, hue, sat, li, ds) => {
-                const cx = k * CW + CW / 2, lobes = [];
-                for(let i = 0; i < nl; i++) { const a = R() * 6.283, q = Math.sqrt(R()) * 0.82; lobes.push([cx + Math.cos(a) * q * rx, cy + Math.sin(a) * q * ry, CW * lr0 * (0.75 + R() * 0.6)]); }
-                for(let pass = 0; pass < 3; pass++) for(const [lx, ly, lr] of lobes) for(let i = 0; i < nd; i++) {
-                    const a = R() * 6.283, q = Math.sqrt(R()), x = lx + Math.cos(a) * q * lr, y = ly + Math.sin(a) * q * lr * 0.9, up = (ly - y) / lr;
-                    if(pass === 1 && up < -0.3 || pass === 2 && up < 0.3) continue;
-                    const l = li * [0.40, 0.74, 1.12][pass] * (0.85 + R() * 0.3) * (1.08 - 0.5 * (y - (cy - ry)) / (2 * ry));
-                    g.fillStyle = hsl(hue + (R() - 0.5) * 16, sat + (R() - 0.5) * 14, l, 0.93);
-                    const s = ds * (0.6 + R());
-                    g.beginPath(); g.ellipse(x, y, s, s * 0.62, R() * 3.14, 0, 6.283); g.fill();
-                }
-            };
-            const inCell = (k, fn) => { g.save(); g.beginPath(); g.rect(k * CW, 0, CW, CH); g.clip(); fn(); g.restore(); };
-            inCell(0, () => { crown(0, CH * 0.875, CW * 0.40, CH * 0.10, 24, 0.10, 95, 84, 34, 40, 6); shade(0); });
-            // Herbes hautes : touffe en dôme (plus haute et plus dense au centre), quelques épis
-            inCell(1, () => { for(let i = 0; i < 460; i++) {
-                const u = (R() + R() + R()) / 1.5 - 1, x = CW + CW * (0.5 + u * 0.42), h = CH * (0.10 + R() * 0.25) * (1 - 0.55 * u * u), lean = (R() - 0.5) * 80 + u * 60, dry = R();
-                g.strokeStyle = hsl(86 - dry * 34, 30 + R() * 18, 13 + dry * 12 + R() * 16, 0.95); g.lineWidth = 2 + R() * 2.4;
-                g.beginPath(); g.moveTo(x, CH); g.quadraticCurveTo(x + lean * 0.2, CH - h * 0.6, x + lean, CH - h); g.stroke();
-                if(R() < 0.14) { g.fillStyle = hsl(46, 40, 42, 0.95); g.beginPath(); g.ellipse(x + lean, CH - h, 3.5, 10, lean * 0.006, 0, 6.283); g.fill(); }
-            } });
-            // Les pixels transparents prennent la couleur moyenne du feuillage : pas de liseré noir à distance
-            const img = g.getImageData(0, 0, CW * NV, CH), d = img.data;
-            for(let k = 0; k < NV; k++) {
-                let sr = 0, sg = 0, sb = 0, n = 0;
-                for(let y = 0; y < CH; y += 4) for(let x = k * CW; x < (k + 1) * CW; x += 4) { const o = (y * CW * NV + x) * 4; if(d[o + 3] > 200) { sr += d[o]; sg += d[o + 1]; sb += d[o + 2]; n++; } }
-                sr /= n || 1; sg /= n || 1; sb /= n || 1;
-                for(let y = 0; y < CH; y++) for(let x = k * CW; x < (k + 1) * CW; x++) {
-                    const o = (y * CW * NV + x) * 4, a = d[o + 3];
-                    if(a < 10) { d[o] = sr; d[o + 1] = sg; d[o + 2] = sb; d[o + 3] = 0; } else d[o + 3] = Math.min(255, a * (k === 1 ? 1 : 1.5));
-                }
-            }
-            const t = new THREE.DataTexture(new Uint8Array(d.buffer), CW * NV, CH, THREE.RGBAFormat);
-            t.encoding = THREE.sRGBEncoding; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(4, maxAniso); t.needsUpdate = true;
-            return t;
-        }
-        // Arbre = plans verticaux croisés, visibles des deux côtés, avec des normales bombées pour un éclairage en volume
-        function crossGeo(planes, segU) {
-            const pos = [], nor = [], uv = [], col = [], idx = [];
-            for(let p = 0; p < planes; p++) {
-                const a = p / planes * Math.PI, ca = Math.cos(a), sa = Math.sin(a), base = pos.length / 3;
-                for(let j = 0; j <= 1; j++) for(let i = 0; i <= segU; i++) {
-                    const u = i / segU, x = (u - 0.5) * 0.5, nx = (u - 0.5) * 2 * ca, nz = (u - 0.5) * 2 * sa, l = Math.hypot(nx, 0.45, nz);
-                    pos.push(x * ca, j, x * sa); nor.push(nx / l, 0.45 / l, nz / l); uv.push(u, j); col.push(1, 1, 1);
-                }
-                for(let i = 0; i < segU; i++) { const a0 = base + i, b0 = a0 + 1, c0 = a0 + segU + 1, d0 = c0 + 1; idx.push(a0, b0, c0, b0, d0, c0, a0, c0, b0, b0, c0, d0); }
-            }
-            const g = new THREE.BufferGeometry();
-            g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-            g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-            g.setIndex(idx);
-            return g;
-        }
-
         function buildWorld() {
             hcOn = true;   // relief définitif : cache des hauteurs
             const nrm = (x, z, out, o, e) => { const gx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), gz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); out[o] = -gx / l; out[o + 1] = 1 / l; out[o + 2] = -gz / l; };
@@ -5750,20 +5702,6 @@
             inst(radarGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), radars.length, k => { const r = radars[k], l = r.R.hw + 2.3, x = r.x - r.R.tz[r.i] * l, z = r.z + r.R.tx[r.i] * l; dummy.position.set(x, groundY(x, z) - 0.02, z); dummy.rotation.set(0, Math.atan2(r.R.tx[r.i], r.R.tz[r.i]), 0); }, true);
 
             // --- Végétation : arbres en 3D, buissons et herbes hautes au bord des routes ---
-            const atlas = paintTreeAtlas();
-            const patchTree = (sh) => {
-                sh.uniforms.uTime = treeUni.uTime; sh.uniforms.uLandT = { value: landTex };
-                sh.vertexShader = 'attribute float aVar;\nuniform float uTime;\nuniform sampler2D uLandT;\nvarying float vSnow;\nvarying float vYn;\n' + sh.vertexShader
-                    .replace('#include <uv_vertex>', '#ifdef USE_UV\n\tvUv = vec2( ( uv.x + aVar - 6.0 ) / 2.0, 1.0 - uv.y * 0.4 );\n#endif')
-                    .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n\tfloat swP = instanceMatrix[ 3 ].x * 0.31 + instanceMatrix[ 3 ].z * 0.17, swA = position.y * position.y * 0.05;\n\ttransformed.x += sin( uTime * 1.6 + swP ) * swA;\n\ttransformed.z += cos( uTime * 1.25 + swP * 1.3 ) * swA * 0.7;\n\tvec4 swW = modelMatrix * instanceMatrix * vec4( transformed, 1.0 );\n\tvSnow = texture2D( uLandT, swW.xz / ' + LAND_SPAN.toFixed(1) + ' + 0.5 ).b;\n#else\n\tvSnow = 0.0;\n#endif\n\tvYn = position.y;');
-            };
-            const treeMat = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.42, vertexColors: true });
-            treeMat.onBeforeCompile = (sh) => {   // dans la zone de montagne, les arbres sont givrés (neige sur le haut des branches)
-                patchTree(sh);
-                sh.fragmentShader = 'varying float vSnow;\nvarying float vYn;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n\tif( vSnow > 0.02 ) { float snw = vSnow * ( 0.3 + 0.7 * smoothstep( 0.08, 0.9, vYn ) ) * ( 0.72 + 0.28 * sin( vUv.x * 47.0 + vUv.y * 31.0 ) * sin( vUv.y * 83.0 + 1.3 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.80, 0.90 ), clamp( snw * 0.9, 0.0, 0.6 ) ); }');
-            };
-            const treeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlas, alphaTest: 0.42 });
-            treeDepth.onBeforeCompile = patchTree;
             // Arbres 3D : une matière commune, un jeu d'instances par modèle pour les niveaux proche et moyen
             const twig = paintTwigs(), models = [0, 1].map(l => TREE_VARS.map((_, v) => treeModel(v, l))), impTex = bakeTrees(models[0], twig);
             const TREE_VS = 'attribute float aSn;\nattribute float iS;\nuniform float uTime;\nuniform vec3 uEye;\nuniform vec4 uF;\nvarying float vSn;\nvarying vec2 vFd;\n';
@@ -5807,18 +5745,18 @@
                     .replace('#include <map_fragment>', `float dn = dith( gl_FragCoord.xy ); if( dn < 1.0 - vFd.x || dn >= 1.0 - vFd.y ) discard;
                         vec2 dX = dFdx( vUv ), dY = dFdy( vUv );
                         float q = mod( floor( vI.z + 0.5 + ( dith( gl_FragCoord.yx + 17.0 ) - 0.5 ) * 0.22 ), 4.0 );
-                        vec2 c = vec2( q > 1.5 ? 1.0 - vUv.x : vUv.x, vUv.y ); vec2 sc = vec2( 1.0 / 16.0, 0.25 );
+                        vec2 c = vec2( q > 1.5 ? 1.0 - vUv.x : vUv.x, vUv.y ); vec2 sc = vec2( 1.0 / ${TREE_VARS.length.toFixed(1)}, 0.25 );
                         vec4 tx = texture2DGradEXT( map, ( vec2( floor( vI.x + 0.5 ), mod( q, 2.0 ) + 2.0 * floor( vI.y + 0.5 ) ) + clamp( c, 0.012, 0.988 ) ) * sc, dX * sc, dY * sc );
-                        float ml = max( 0.0, 0.5 * log2( max( dot( dX * vec2( 256.0, 512.0 ), dX * vec2( 256.0, 512.0 ) ), dot( dY * vec2( 256.0, 512.0 ), dY * vec2( 256.0, 512.0 ) ) ) ) );
+                        float ml = max( 0.0, 0.5 * log2( max( dot( dX * vec2( 195.0, 512.0 ), dX * vec2( 195.0, 512.0 ) ), dot( dY * vec2( 195.0, 512.0 ), dY * vec2( 195.0, 512.0 ) ) ) ) );
                         if( tx.a * ( 1.0 + ml * 0.28 ) < 0.42 ) discard;   // le feuillage ne s'amincit pas avec la distance
                         diffuseColor.rgb *= mapTexelToLinear( tx ).rgb;`)
                     .replace(/\( gl_FrontFacing \) \? (\w+) : (\w+)/g, '$1 + 0.55 * $2');
             };
             const impGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
             const TC = 512, groups = new Map();
-            // arbre : x, z, hauteur, finesse, modèle, teinte ; végétation basse (buisson, herbes) : à part, peinte sur des plans croisés
-            const lows = new Map(), into = (M) => (x, z, hgt, wid, vr, tint) => { const key = Math.floor(x / TC) + ':' + Math.floor(z / TC); let a = M.get(key); if(!a) M.set(key, a = []); a.push(x, z, hgt, wid, vr, tint); };
-            const plant = into(groups), low = into(lows);
+            // plante : x, z, hauteur, finesse, modèle, teinte
+            const into = (M) => (x, z, hgt, wid, vr, tint) => { const key = Math.floor(x / TC) + ':' + Math.floor(z / TC); let a = M.get(key); if(!a) M.set(key, a = []); a.push(x, z, hgt, wid, vr, tint); };
+            const plant = into(groups);
             const tryTree = (x, z, sparse) => {
                 if(sdfAt(x, z) < 100) return;
                 const W = zoneW(x, z), zM = W[1], zD = W[2], zF = W[3], mt = rnAt(x, z) > COUNTY_R + 150;
@@ -5858,10 +5796,18 @@
                 roadAt(x, z);
                 if(Q.R && Q.dist < Q.R.hw + 3.6 || nodeDist(x, z) < 3.6) return;
                 for(let k = 0; k < sites.length; k++) if(Math.hypot(sites[k].bx - x, sites[k].bz - z) < 26) return;   // rien ne pousse sur la planque
-                if(q < 0.5) { const hg = 0.65 + rnd() * 0.6; low(x, z, hg, hg * (2.6 + rnd()), 7, 0.85 + rnd() * 0.3); }
-                else { const hg = 1.1 + rnd() * 1.5; low(x, z, hg, hg * (2.4 + rnd() * 0.8), 6, 0.8 + rnd() * 0.4); }
+                if(q < 0.5) { if(rnd() < 0.25 + 0.7 * sstep(0.35, 0.6, vnoise(x / 40, z / 40 + 8))) plant(x, z, 0.6 + rnd() * 0.65, 0.8 + rnd() * 0.5, 19, 0.75 + rnd() * 0.45); }
+                else plant(x, z, 0.8 + rnd() * rnd() * 2, 0.85 + rnd() * 0.4, 16 + (rnd() * 3 | 0), 0.75 + rnd() * 0.45);
             }); });
             for(let k = 0; k < 700000; k++) { const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500; if(sdfAt(x, z) < 100) continue; const f = forestMt(x, z); if(f > 0.5) tryTree(x, z); else if(rnd() < 0.012) tryTree(x, z, true); }
+            // Sous-bois et lisières : buissons et souches
+            for(let k = 0; k < 160000; k++) {
+                const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500, q = rnd();
+                if(roadDist(x, z) > 420 || sdfAt(x, z) < 100 || urbanAt(x, z) > 0) continue;
+                const f = forestMt(x, z); if(f < 0.3 || zoneW(x, z)[2] > 0.5 || hAt(x, z) > 420) continue;
+                roadAt(x, z); if(Q.R && Q.dist < Q.R.hw + 6 || nodeDist(x, z) < 6 || sites.some(H => Math.hypot(H.bx - x, H.bz - z) < 28) || lakes.some(L => Math.hypot(L.x - x, L.z - z) < L.r)) continue;
+                if(q < 0.12) plant(x, z, 0.35 + rnd() * 0.4, 0.8 + rnd() * 0.5, 20, 0.8 + rnd() * 0.4); else plant(x, z, 0.7 + rnd() * 1.6, 0.85 + rnd() * 0.4, 16 + (rnd() * 3 | 0), 0.7 + rnd() * 0.4);
+            }
             // Arbustes secs du désert, par taches
             for(let k = 0; k < 90000; k++) {
                 const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500;
@@ -5875,7 +5821,7 @@
                 const [cx, cz] = key.split(':').map(Number), ox = (cx + 0.5) * TC, oz = (cz + 0.5) * TC, n = list.length / 6, L = new Float32Array(n * 9), iV = new Float32Array(n * 3), g = new THREE.BufferGeometry(), im = new THREE.InstancedMesh(g, impMat, n);
                 ['position', 'normal', 'uv'].forEach(a => g.setAttribute(a, impGeo.attributes[a])); g.setIndex(impGeo.index); g.boundingSphere = chunkS(ox, oz); g.setAttribute('iV', new THREE.InstancedBufferAttribute(iV, 3));
                 for(let k = 0; k < n; k++) {
-                    const x = list[k * 6], z = list[k * 6 + 1], h = list[k * 6 + 2], w = list[k * 6 + 3], v = list[k * 6 + 4], t = list[k * 6 + 5], y = meshY(x, z) - 0.06 - h * 0.006, rot = rnd() * 6.283, sn = v < 13 && zoneW(x, z)[1] > 0.32 + rnd() * 0.36 ? 1 : 0, U = models[0][v].userData;
+                    const x = list[k * 6], z = list[k * 6 + 1], h = list[k * 6 + 2], w = list[k * 6 + 3], v = list[k * 6 + 4], t = list[k * 6 + 5], y = meshY(x, z) - 0.06 - h * 0.006, rot = rnd() * 6.283, sn = TREE_IS(v) !== 'sec' && zoneW(x, z)[1] > 0.32 + rnd() * 0.36 ? 1 : 0, U = models[0][v].userData;
                     L.set([x, y, z, h, w, v, t, rot, sn], k * 9); iV.set([v, sn, rot], k * 3);
                     dummy.position.set(x - ox, y, z - oz); dummy.rotation.set(0, 0, 0); dummy.scale.set(h * w * U.w, h * U.h, h * w * U.w); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); tmpCol.setRGB(t, t * (1.03 - 0.06 * ((rot * 7) % 1)), t * 0.97); im.setColorAt(k, tmpCol);
                 }
@@ -5883,19 +5829,6 @@
                 treeChunks.push({ im, list: L, cx: ox, cz: oz });
             });
             TREES.total = nTrees;
-            const lowGeo = crossGeo(3, 2);
-            lows.forEach((list, key) => {
-                const [cx, cz] = key.split(':').map(Number), ox = (cx + 0.5) * TC, oz = (cz + 0.5) * TC, n = list.length / 6, g = new THREE.BufferGeometry(), vr = new Float32Array(n), im = new THREE.InstancedMesh(g, treeMat, n);
-                ['position', 'normal', 'uv', 'color'].forEach(a => g.setAttribute(a, lowGeo.attributes[a])); g.setIndex(lowGeo.index); g.boundingSphere = chunkS(ox, oz); g.setAttribute('aVar', new THREE.InstancedBufferAttribute(vr, 1));
-                for(let k = 0; k < n; k++) {
-                    const x = list[k * 6], z = list[k * 6 + 1], t = list[k * 6 + 5], w = list[k * 6 + 3];
-                    dummy.position.set(x - ox, meshY(x, z) - 0.05, z - oz); dummy.rotation.set(0, rnd() * 6.28, 0); dummy.scale.set(w, list[k * 6 + 2], w); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix);
-                    tmpCol.setRGB(t, t * (0.96 + rnd() * 0.08), t * (0.9 + rnd() * 0.14)); im.setColorAt(k, tmpCol); vr[k] = list[k * 6 + 4];
-                }
-                im.position.set(ox, 0, oz); im.frustumCulled = true; im.castShadow = true; im.customDepthMaterial = treeDepth; im.visible = false; scene.add(im);
-                propChunks.push({ im, cx: ox, cz: oz, far2: 810000 });
-            });
-
             // --- Cactus du désert : tronc et deux bras (géométrie fusionnée, un maillage par bloc de 512 m, visible à moins de 1,3 km) ---
             const cactusGeo = (() => {
                 const parts = [[0, 0.5, 0, 0.5, 1, 0.5, 0], [0.8, 0.45, 0, 0.35, 1.6, 0.35, Math.PI / 2], [1.6, 0.6, 0, 0.34, 0.3, 0.34, 0], [-0.7, 0.58, 0, 0.3, 1.4, 0.3, Math.PI / 2], [-1.4, 0.72, 0, 0.3, 0.28, 0.3, 0]];
@@ -5941,121 +5874,159 @@
                 });
             }
 
-            // --- Touffes d'herbe en volume autour de la voiture (dalles de 16 m calculées à la demande, fondues au-delà de 40 m) ---
-            const tuftTex = (() => {
-                const N = 256, blades = [];
-                for(let i = 0; i < 70; i++) {
-                    const bx = N * (0.32 + Math.random() * 0.36), tx = bx + (Math.random() - 0.5) * N * 0.75, ty = N * (0.04 + Math.pow(Math.random(), 0.7) * 0.55);
-                    blades.push({ bx, tx, ty, w: 3 + Math.random() * 4, bend: (Math.random() - 0.5) * 50, v: Math.random(), dry: Math.random() < 0.15, seed: Math.random() < 0.08 });
-                }
-                const draw = (g, solid) => blades.forEach(b => {
-                    const mx = (b.bx + b.tx) / 2 + b.bend, my = (N + b.ty) / 2;
-                    if(solid) { const gr = g.createLinearGradient(0, N, 0, b.ty); gr.addColorStop(0, 'rgb(26,38,14)'); gr.addColorStop(1, b.dry ? 'rgb(176,160,96)' : 'rgb(' + (92 + b.v * 50 | 0) + ',' + (128 + b.v * 40 | 0) + ',' + (40 + b.v * 20 | 0) + ')'); g.fillStyle = gr; }
-                    g.beginPath(); g.moveTo(b.bx - b.w / 2, N); g.quadraticCurveTo(mx - b.w * 0.3, my, b.tx, b.ty); g.quadraticCurveTo(mx + b.w * 0.3, my, b.bx + b.w / 2, N); g.fill();
-                    if(b.seed) { if(solid) g.fillStyle = 'rgb(150,138,90)'; g.beginPath(); g.ellipse(b.tx, b.ty + 6, 3, 9, 0, 0, 7); g.fill(); }
-                });
-                const col = canvasData(N, N, (g) => { g.fillStyle = 'rgb(70,96,34)'; g.fillRect(0, 0, N, N); draw(g, true); });
-                const al = canvasData(N, N, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.fillStyle = '#fff'; draw(g, false); });
-                const t = toData([chan(col, 0), chan(col, 1), chan(col, 2), chan(al, 0)], N, N, true);
-                t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.flipY = false;
-                let s = [0, 0, 0], n = 0;   // teinte moyenne des brins (linéaire) pour caler la couleur sur celle du terrain
-                for(let i = 0; i < N * N; i++) if(al[i * 4] > 128) { for(let c = 0; c < 3; c++) s[c] += Math.pow(col[i * 4 + c] / 255, 2.2); n++; }
-                t.avg = s.map(v => v / n);
-                return t;
-            })();
-            const tuftGeo = (() => {   // trois plans croisés, dans les deux sens, normales vers le haut (éclairés comme le sol)
-                const pos = [], nor = [], uv = [], idx = [];
-                for(let k = 0; k < 3; k++) {
-                    const a = k * Math.PI / 3, cx = Math.cos(a) * 0.5, cz = Math.sin(a) * 0.5, b = pos.length / 3;
-                    pos.push(-cx, 0, -cz, cx, 0, cz, cx, 1, cz, -cx, 1, -cz); uv.push(0, 1, 1, 1, 1, 0, 0, 0);
-                    for(let q = 0; q < 4; q++) nor.push(0, 1, 0);
-                    idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
-                }
-                const g = new THREE.BufferGeometry();
-                g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-                g.setIndex(idx);
-                return g;
-            })();
-            const tuftMat = new THREE.MeshLambertMaterial({ map: tuftTex, alphaTest: 0.5 });
-            tuftMat.onBeforeCompile = (sh) => {
-                sh.uniforms.uTime = treeUni.uTime;
-                sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-                    vec3 tIp = vec3( instanceMatrix[ 3 ].x, instanceMatrix[ 3 ].y, instanceMatrix[ 3 ].z );
-                    transformed *= 1.0 - smoothstep( 36.0, 58.0, length( ( modelViewMatrix * vec4( tIp, 1.0 ) ).xyz ) );   // cameraPosition n'est pas fourni aux matières Lambert
-                    float tSw = position.y * position.y * 0.16, tPh = tIp.x * 0.37 + tIp.z * 0.23;
-                    transformed.x += ( sin( uTime * 2.1 + tPh ) + 0.4 * sin( uTime * 5.3 + tPh * 2.0 ) ) * tSw;
-                    transformed.z += cos( uTime * 1.7 + tPh * 1.3 ) * tSw * 0.7;`);
-            };
-            const TT = 16, TR = 4, TCAP = [0, 110, 220][SET.grass] || 1, tuftCache = new Map();
-            const tuftMesh = new THREE.InstancedMesh(tuftGeo, tuftMat, (2 * TR + 1) * (2 * TR + 1) * TCAP);
-            tuftMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(tuftMesh.count * 3), 3);
-            tuftMesh.frustumCulled = false; tuftMesh.receiveShadow = true; tuftMesh.count = 0; tuftMesh.name = 'tufts';
-            scene.add(tuftMesh);
-            // Mêmes formules que le shader du terrain : densité (pas d'herbe sur la terre battue) et teinte
-            const sm = (a, b, v) => sstep(a, b, v), mixv = (a, b, t) => a + (b - a) * t;
-            let tuftBud = 0;   // dalles nouvelles calculées par image (le reste attend l'image suivante : pas d'à-coup à grande vitesse)
-            const tuftTile = (tx, tz) => {
-                const key = (tx + 1000) * 4000 + tz + 1000;
-                let T = tuftCache.get(key);
-                if(T) return T;
-                if(tuftBud-- <= 0) return null;
-                let sd = Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ 0x5bd1e995;
-                const r = () => { sd = sd + 0x6D2B79F5 | 0; let q = Math.imul(sd ^ sd >>> 15, 1 | sd); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; };
-                const m = new Float32Array(TCAP * 16), c = new Float32Array(TCAP * 3);
-                let n = 0;
-                if(sdfAt((tx + 0.5) * TT, (tz + 0.5) * TT) > -300) for(let k = 0; k < TCAP; k++) {
-                    const x = (tx + r()) * TT, z = (tz + r()) * TT, pr = r(), s1 = r(), s2 = r(), zw = zoneW(x, z);
-                    if(pr < Math.max(zw[2] * 0.995, zw[1] * 0.9)) continue;   // ni herbe dans le sable, ni dans la neige
-                    roadAt(x, z);
-                    if(Q.R && Math.abs(Q.d) < Q.R.hw + 2.6 && Q.dist < Q.R.hw + 8 || nodeDist(x, z) < 2.6) continue;
-                    let skip = false;
-                    for(const H of sites) { const dx = x - H.bx, dz = z - H.bz, lx = dx * H.ux + dz * H.uz, lz = dx * H.vx + dz * H.vz; if(Math.abs(lx) < HIDE_W / 2 + 4 && lz > -HIDE_D / 2 - 4 && lz < HIDE_SET + 6) { skip = true; break; } }
-                    if(skip) continue;
-                    if(urbanAt(x, z) > 0.05) continue;
-                    const y = hAt(x, z);
-                    for(const L of lakes) if(Math.hypot(L.x - x, L.z - z) < L.r && y < L.level + 0.6) skip = true;
-                    if(skip || y > 120) continue;
-                    const gx = hAt(x + 2, z) - hAt(x - 2, z), gz = hAt(x, z + 2) - hAt(x, z - 2), slope = 1 - 4 / Math.hypot(gx, 4, gz);
-                    const n1 = nzAt(0, x, z, 2600), n2 = nzAt(1, x, z, 640), n3 = nzAt(0, x, z, 150), n4 = nzAt(1, x, z, 31), n5 = nzAt(2, x, z, 9), forest = forestAt(x, z);
-                    let dirt = Math.max(sm(0.64, 0.80, n2 * 0.45 + n4 * 0.35 + n5 * 0.2) * 0.95, sm(0.55, 0.92, vergeAt(x, z)), forest * 0.5) + sm(0.2, 0.35, slope) * 0.5;
-                    const bare = clamp((dirt - 0.5) * 4 + 0.5, 0, 1);
-                    if(pr < bare * 1.15 - 0.05 + forest * 0.45) continue;
-                    // teinte : grassMacro()
-                    const t2 = sm(0.30, 0.65, n2), t1 = sm(0.42, 0.72, n1) * 0.8, b3 = 0.78 + 0.44 * n3, fo = forest * 0.8, b4 = 0.6 + 0.8 * n4;
-                    const gc = [[0.050, 0.095, 0.185, 0.032], [0.100, 0.118, 0.150, 0.052], [0.018, 0.030, 0.068, 0.020]].map(([a, b, d, f]) => mixv(mixv(mixv(a, b, t2), d, t1) * b3, f * b4, fo));
-                    const tall = s1 > 0.9, hgt = tall ? 0.55 + s2 * 0.35 : 0.2 + s1 * s1 * 0.32, wid = hgt * (tall ? 1.1 : 1.5 + s2 * 0.8);
-                    dummy.position.set(x, y - 0.03, z); dummy.rotation.set(0, s2 * 6.283, 0); dummy.scale.set(wid, hgt, wid); dummy.updateMatrix();
-                    dummy.matrix.toArray(m, n * 16);
-                    const br = 1.2 * (0.85 + s2 * 0.3);
-                    for(let q = 0; q < 3; q++) c[n * 3 + q] = gc[q] / tuftTex.avg[q] * br;
-                    n++;
-                }
-                T = { m, c, n };
-                tuftCache.set(key, T);
-                if(tuftCache.size > 700) tuftCache.delete(tuftCache.keys().next().value);
-                return T;
-            };
-            let tuftKey = '';
-            const tuftOrd = [];   // dalles voisines, de la plus proche à la plus éloignée
-            for(let dz = -TR; dz <= TR; dz++) for(let dx = -TR; dx <= TR; dx++) tuftOrd.push([dx, dz]);
-            tuftOrd.sort((a, b) => (a[0] * a[0] + a[1] * a[1]) - (b[0] * b[0] + b[1] * b[1]));
-            if(SET.grass) updateTufts = () => {
-                const tx = Math.floor(PL.x / TT), tz = Math.floor(PL.z / TT), key = tx + ':' + tz;
-                if(key === tuftKey) return;
-                tuftKey = key;
-                tuftBud = tuftCache.size ? 2 : 1e9;   // au départ, tout d'un coup
-                const qR = Q.R, qi = Q.i, qd = Q.d, qdist = Q.dist, qt = Q.t;   // la recherche de route sert aussi à la conduite : on la rend intacte
-                const im = tuftMesh.instanceMatrix.array, ic = tuftMesh.instanceColor.array;
-                let n = 0;
-                for(const [dx, dz] of tuftOrd) {
-                    const T = tuftTile(tx + dx, tz + dz);
-                    if(!T) { tuftKey = ''; continue; }   // pas encore calculée : on réessaie à l'image suivante
-                    im.set(T.m.subarray(0, T.n * 16), n * 16); ic.set(T.c.subarray(0, T.n * 3), n * 3); n += T.n;
-                }
-                Q.R = qR; Q.i = qi; Q.d = qd; Q.dist = qdist; Q.t = qt;
-                tuftMesh.count = n;
-                tuftMesh.instanceMatrix.needsUpdate = true; tuftMesh.instanceColor.needsUpdate = true;
-            };
+            // ====== HERBE ======
+            // Près (< 23 m) : brins en 3D, fleurs et cailloux ; plus loin (jusqu'à 72 m) : touffes découpées. Tout rétrécit progressivement vers le bord,
+            // où le sol, de même teinte, prend le relais : rien ne surgit. Dalles de 8 m calculées à la demande autour de la caméra.
+            if(SET.grass) {
+                const GQ = SET.grass > 1 ? 1 : 0.5, TT = 8, N_BL = Math.round(210 * GQ), N_TU = Math.round(36 * GQ), N_FL = Math.round(16 * GQ), N_PB = Math.round(20 * GQ), R_NEAR = 24, R_FAR = 74;
+                // Traces : carte de 64 m autour de la voiture (cases de 0,5 m, repliée sur elle-même) ; 255 = herbe couchée, se relève en une dizaine de secondes
+                const PN = 128, pD = new Uint8Array(PN * PN), pTex = new THREE.DataTexture(pD, PN, PN, THREE.LuminanceFormat); pTex.wrapS = pTex.wrapT = THREE.RepeatWrapping; pTex.magFilter = pTex.minFilter = THREE.LinearFilter; pTex.needsUpdate = true;
+                const tuftTex = (() => {
+                    const N = 512, R = prng(77), bl = [];
+                    for(let i = 0; i < 150; i++) { const bx = N * (0.10 + R() * 0.80), e = Math.abs(bx / N - 0.5) * 2; bl.push({ bx, tx: bx + (R() - 0.5) * N * 0.34, ty: N * (0.05 + 0.45 * e * e + R() * 0.45), w: 4 + R() * 5, bend: (R() - 0.5) * 60, v: R(), dry: R() < 0.14, seed: R() < 0.07 }); }
+                    const draw = (g, solid) => bl.forEach(b => {
+                        const mx = (b.bx + b.tx) / 2 + b.bend, my = (N + b.ty) / 2;
+                        if(solid) { const gr = g.createLinearGradient(0, N, 0, b.ty); gr.addColorStop(0, 'rgb(46,60,26)'); gr.addColorStop(1, b.dry ? 'rgb(182,166,104)' : 'rgb(' + (92 + b.v * 50 | 0) + ',' + (128 + b.v * 40 | 0) + ',' + (44 + b.v * 20 | 0) + ')'); g.fillStyle = gr; }
+                        g.beginPath(); g.moveTo(b.bx - b.w / 2, N); g.quadraticCurveTo(mx - b.w * 0.3, my, b.tx, b.ty); g.quadraticCurveTo(mx + b.w * 0.3, my, b.bx + b.w / 2, N); g.fill();
+                        if(b.seed) { if(solid) g.fillStyle = 'rgb(158,146,96)'; g.beginPath(); g.ellipse(b.tx, b.ty + 6, 4, 15, 0, 0, 7); g.fill(); }
+                    });
+                    const col = canvasData(N, N, (g) => { g.fillStyle = 'rgb(76,100,38)'; g.fillRect(0, 0, N, N); draw(g, true); }), al = canvasData(N, N, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.fillStyle = '#fff'; draw(g, false); });
+                    const t = toData([chan(col, 0), chan(col, 1), chan(col, 2), chan(al, 0)], N, N, true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.flipY = false;
+                    let c = [0, 0, 0], n = 0; for(let i = 0; i < N * N; i++) if(al[i * 4] > 128) { for(let q = 0; q < 3; q++) c[q] += Math.pow(col[i * 4 + q] / 255, 2.2); n++; }
+                    t.avg = c.map(v => v / n); return t;
+                })();
+                // Géométries. aR : pied du brin (m), position : courbe du brin (à multiplier par la hauteur), aS : demi-largeur, aK : 0 herbe, 1 pétale, 2 caillou, 3 tige
+                const build = (fn) => {
+                    const P = [], N = [], Rr = [], S = [], K = [], U = [], I = [];
+                    const v = (p, r0, sd, k, n, uv) => { P.push(...p); N.push(...(n || [0, 1, 0])); Rr.push(...r0); S.push(...sd); K.push(k); U.push(...(uv || [0, 0])); return P.length / 3 - 1; };
+                    fn(v, I);
+                    const g = new THREE.InstancedBufferGeometry(), A = (a, n) => new THREE.Float32BufferAttribute(a, n);
+                    g.setAttribute('position', A(P, 3)); g.setAttribute('normal', A(N, 3)); g.setAttribute('uv', A(U, 2)); g.setAttribute('aR', A(Rr, 2)); g.setAttribute('aS', A(S, 2)); g.setAttribute('aK', A(K, 1)); g.setIndex(I); g.instanceCount = 0;
+                    return g;
+                };
+                const blade = (v, I, R, r0, h, w, lean, k) => { const f = R() * 6.283, d = R() * 6.283, L = lean * (0.4 + R()), at = (t) => [Math.cos(d) * L * t * t, h * t, Math.sin(d) * L * t * t], sd = (q) => [Math.cos(f) * w * q, Math.sin(f) * w * q];
+                    const a = v(at(0), r0, sd(1), k), b = v(at(0), r0, sd(-1), k), c = v(at(0.55), r0, sd(0.8), k), e = v(at(0.55), r0, sd(-0.8), k), t = v(at(1), r0, [0, 0], k); I.push(a, b, c, b, e, c, c, e, t); return at(1); };
+                const bladeG = build((v, I) => { const R = prng(9); for(let i = 0; i < 12; i++) { const a = R() * 6.283, q = Math.sqrt(R()) * 0.36; blade(v, I, R, [Math.cos(a) * q, Math.sin(a) * q], 0.6 + R() * 0.55, 0.0065 + R() * 0.004, 0.42, 0); } });
+                const flowG = build((v, I) => { const R = prng(21); for(let i = 0; i < 4; i++) { const a = R() * 6.283, q = 0.06 + R() * 0.24, r0 = [Math.cos(a) * q, Math.sin(a) * q], h = 0.75 + R() * 0.4, t = blade(v, I, R, r0, h, 0.004, 0.2, 3), c = v([t[0], t[1] + 0.015, t[2]], r0, [0, 0], 3), n = 10, s0 = 0.085 + R() * 0.03; let p0 = 0, pp = 0; for(let k = 0; k <= n; k++) { const b = k / n * 6.283, s = s0 * (k % 2 ? 1 : 0.45), u = v([t[0] + Math.cos(b) * s, t[1] + 0.03 + Math.cos(b) * 0.03, t[2] + Math.sin(b) * s], r0, [0, 0], 1); if(k) I.push(c, u, pp); pp = u; } } });
+                const pebG = build((v, I) => { const R = prng(33); for(let i = 0; i < 4; i++) { const b = new THREE.IcosahedronGeometry(1, 0), p = b.attributes.position, a = R() * 6.283, q = R() * 0.4, r0 = [Math.cos(a) * q, Math.sin(a) * q], s = 0.35 + R() * 0.65, sq = 0.5 + R() * 0.3; b.computeVertexNormals(); for(let k = 0; k < p.count; k++) I.push(v([p.getX(k) * s, p.getY(k) * s * sq + s * 0.18, p.getZ(k) * s * 0.8], r0, [0, 0], 2, [b.attributes.normal.getX(k), b.attributes.normal.getY(k), b.attributes.normal.getZ(k)])); } });
+                const tuftG = build((v, I) => { for(let k = 0; k < 3; k++) { const a = k * Math.PI / 3 + 0.3, x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95, q = [[-x, 0, -z, 0, 1], [x, 0, z, 1, 1], [x, 1, z, 1, 0], [-x, 1, -z, 0, 0]].map(e => v([e[0], e[1], e[2]], [0, 0], [0, 0], 0, null, [e[3], e[4]])); I.push(q[0], q[1], q[2], q[0], q[2], q[3]); } });
+                const mk = (g, cap, mat, name) => {
+                    const m = new THREE.Mesh(g, mat); m.A = ['gA', 'gB'].map(n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; });
+                    const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('gS', a); m.A.push(a);
+                    m.cap = cap; m.frustumCulled = false; m.receiveShadow = true; m.name = name; scene.add(m); return m;
+                };
+                const matG = (tex) => {
+                    const mat = new THREE.MeshLambertMaterial(tex ? { map: tuftTex, alphaTest: 0.45, side: THREE.DoubleSide } : { side: THREE.DoubleSide });
+                    mat.customProgramCacheKey = () => 'grass' + (tex ? 'T' : 'B');
+                    mat.onBeforeCompile = (sh) => {
+                        sh.uniforms.uTime = treeUni.uTime; sh.uniforms.uEye = treeUni.uEye; sh.uniforms.uPress = { value: pTex };
+                        sh.vertexShader = 'attribute vec4 gA;\nattribute vec4 gB;\nattribute vec2 gS;\nattribute vec2 aR;\nattribute vec2 aS;\nattribute float aK;\nuniform float uTime;\nuniform vec3 uEye;\nuniform sampler2D uPress;\nvarying vec3 vG;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+                            float eD = distance( gA.xz, uEye.xz ), ca = cos( gA.w ), sa = sin( gA.w );
+                            float fk = ${tex ? 'smoothstep( 13.0, 21.0, eD ) * ( 1.0 - smoothstep( 52.0, 72.0, eD ) )' : '1.0 - smoothstep( 14.0, 23.0, eD )'};
+                            float soft = aK < 1.5 || aK > 2.5 ? 1.0 : 0.0, h = gB.w * fk;
+                            vec2 o = aR + position.xz * h + aS * ( 1.0 + eD * 0.11 );   // brins élargis avec la distance : pas de scintillement
+                            o = vec2( o.x * ca - o.y * sa, o.x * sa + o.y * ca );
+                            vec3 transformed = vec3( gA.x + o.x, 0.0, gA.z + o.y );
+                            float t = clamp( position.y, 0.0, 1.2 ), pr = texture2D( uPress, transformed.xz / 64.0 ).r * soft;
+                            float gust = 0.5 + 0.5 * sin( dot( transformed.xz, vec2( 0.13, 0.08 ) ) - uTime * 1.7 ), bd = soft * t * t * h * ( ( 0.10 + 0.34 * gust ) + 0.07 * sin( uTime * 4.3 + gA.x * 3.1 + gA.z * 2.3 ) ) * ( 1.0 - pr );
+                            transformed.xz += vec2( 0.85, 0.52 ) * bd + vec2( ca, sa ) * pr * t * h * 0.8;   // vent par vagues ; herbe couchée sous les roues
+                            transformed.y = gA.y + dot( gS, o ) + position.y * h * ( 1.0 - 0.86 * pr ) - bd * bd * 0.6;
+                            vG = aK > 2.5 ? vec3( 0.06, 0.11, 0.03 ) : aK > 0.5 ? gB.rgb : gB.rgb * ${tex ? 'mix( 0.85, 1.15, t ) * mix( 1.0, 1.3, smoothstep( 20.0, 60.0, eD ) )' : '( mix( 0.55, 1.7, t ) + vec3( 0.22, 0.12, 0.0 ) * t * t )'} * ( 1.0 - 0.25 * pr );`);
+                        sh.fragmentShader = 'varying vec3 vG;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vG;').replace(/\( gl_FrontFacing \)/g, '( true )');
+                    };
+                    return mat;
+                };
+                const mB = matG(false), mT = matG(true), nT = Math.ceil(Math.PI * (R_NEAR + 9) ** 2 / 64) + 8, fT = Math.ceil(Math.PI * (R_FAR + 9) ** 2 / 64) + 12;
+                const M = [[bladeG, N_BL, mB, 'tufts'], [flowG, N_FL, mB, 'fleurs'], [pebG, N_PB, mB, 'cailloux'], [tuftG, N_TU, mT, 'touffes']].map(([g, n, mat, nm], k) => mk(g, n * (k < 3 ? nT : fT), mat, nm));
+                // Grille de 5 × 5 points par dalle : sol affiché, écart à la route, densité et teinte (mêmes formules que le shader du terrain)
+                const sm = sstep, mixv = (a, b, t) => a + (b - a) * t, cache = new Map(), FN = 10;
+                const field = (tx, tz) => {
+                    const F = new Float32Array(25 * FN); let any = 0;
+                    if(sdfAt((tx + 0.5) * TT, (tz + 0.5) * TT) < -300) return null;
+                    for(let j = 0; j < 5; j++) for(let i = 0; i < 5; i++) {
+                        const x = tx * TT + i * 2, z = tz * TT + j * 2, o = (j * 5 + i) * FN, W = zoneW(x, z), zM = W[1], zD = W[2], y = meshY(x, z);
+                        roadAt(x, z); const rd = Math.min(Q.R ? Q.dist - Q.R.hw : 60, nodeDist(x, z), 60);
+                        let ok = 1; if(urbanAt(x, z) > 0.05) ok = 0;
+                        for(const H of sites) { const dx = x - H.bx, dz = z - H.bz; if(dx * dx + dz * dz > 2500) continue; const lx = dx * H.ux + dz * H.uz, lz = dx * H.vx + dz * H.vz; if(Math.abs(lx) < HIDE_W / 2 + 4 && lz > -HIDE_D / 2 - 4 && lz < HIDE_SET + 6) ok = 0; }
+                        for(const L of lakes) if(Math.hypot(L.x - x, L.z - z) < L.r && y < L.level + 0.6) ok = 0;
+                        const gx = (meshY(x + 1.5, z) - meshY(x - 1.5, z)) / 3, gz = (meshY(x, z + 1.5) - meshY(x, z - 1.5)) / 3, slope = 1 - 1 / Math.hypot(gx, 1, gz);
+                        const n1 = nzAt(0, x, z, 2600), n2 = nzAt(1, x, z, 640), n3 = nzAt(0, x, z, 150), n4 = nzAt(1, x, z, 31), n5 = nzAt(2, x, z, 9), forest = forestMt(x, z);
+                        const dirt = Math.max(sm(0.64, 0.80, n2 * 0.45 + n4 * 0.35 + n5 * 0.2) * 0.95, sm(0.55, 0.92, vergeAt(x, z)) * 0.55, forest * 0.5) + sm(0.2, 0.35, slope) * 0.5, bare = clamp((dirt - 0.5) * 4 + 0.5, 0, 1);
+                        const t2 = sm(0.30, 0.65, n2), t1 = sm(0.42, 0.72, n1) * 0.8, b3 = 0.78 + 0.44 * n3, fo = forest * 0.8, b4 = 0.6 + 0.8 * n4, C = (a, b, d, f) => mixv(mixv(mixv(a, b, t2), d, t1) * b3, f * b4, fo);
+                        const dens = ok * (1 - bare * 0.93) * (1 - 0.45 * forest) * (1 - Math.max(sm(0.12, 0.5, zD) * 0.985, zM * 0.93)) * (1 - sm(0.10, 0.20, slope));
+                        F[o] = y; F[o + 1] = rd; F[o + 2] = dens; F[o + 3] = C(0.050, 0.095, 0.185, 0.032); F[o + 4] = C(0.100, 0.118, 0.150, 0.052); F[o + 5] = C(0.018, 0.030, 0.068, 0.020); F[o + 6] = gx; F[o + 7] = gz;
+                        F[o + 8] = ok * (1 - zM * 0.8) * Math.max(bare * 0.35, zD * 0.10, rd < 9 ? 0.55 : 0); F[o + 9] = zD; any += dens + F[o + 8];
+                    }
+                    return any > 0.02 ? F : null;
+                };
+                const V = new Float32Array(FN);
+                const rng = (tx, tz, k) => { let sd = Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ Math.imul(k + 1, 0x5bd1e995); return prng(sd); };
+                const at = (F, u, v) => { const i = Math.min(3, u * 4 | 0), j = Math.min(3, v * 4 | 0), a = u * 4 - i, b = v * 4 - j, o = (j * 5 + i) * FN, w0 = (1 - a) * (1 - b), w1 = a * (1 - b), w2 = (1 - a) * b, w3 = a * b; for(let q = 0; q < FN; q++) V[q] = F[o + q] * w0 + F[o + FN + q] * w1 + F[o + 5 * FN + q] * w2 + F[o + 6 * FN + q] * w3; };
+                // Contenu d'une dalle : k = 0 brins, 1 fleurs, 2 cailloux, 3 touffes
+                const FLOW = [[0.75, 0.72, 0.62], [0.72, 0.50, 0.05], [0.34, 0.16, 0.52], [0.62, 0.07, 0.05], [0.20, 0.27, 0.62]];
+                const fill = (T, k) => {
+                    const F = T.F, cap = [N_BL, N_FL, N_PB, N_TU][k], R = rng(T.x, T.z, k), a = new Float32Array(cap * 4), b = new Float32Array(cap * 4), c = new Float32Array(cap * 2); let n = 0;
+                    if(F) for(let q = 0; q < cap; q++) {
+                        const u = R(), v = R(), p = R(), s1 = R(), s2 = R(), rot = R() * 6.283; at(F, u, v);
+                        const x = (T.x + u) * TT, z = (T.z + v) * TT, rd = V[1]; let h, m = 1, col = null;
+                        if(k === 2) { if(rd < 1.2 || p > V[8]) continue; h = 0.025 + s1 * s1 * s1 * 0.13; m = 0.10 + s2 * 0.12; col = V[9] > 0.5 ? [m * 1.9, m * 1.45, m * 0.95] : [m * 1.05, m, m * 0.92]; }
+                        else {
+                            if(rd < (k === 3 ? 3.4 : 2.7) || p > V[2]) continue;
+                            const edge = 1 - sm(3.5, 8.5, rd), wild = vnoise(x / 21 + 4, z / 21);   // hautes herbes au bord des routes et par taches dans les prés
+                            h = (0.18 + 0.17 * s1) * (1 + 1.5 * sm(0.5, 0.8, wild) + 1.1 * edge * sm(3, 4.5, rd));
+                            if(k === 1) { const fz = vnoise(x / 46 + 60, z / 46); if(fz < 0.52 || p > 0.75) continue; col = FLOW[(vnoise(x / 75 - 9, z / 75 + 30) * 1.5 + s2 * 0.35) * 5 % 5 | 0]; h = Math.max(0.24, h * 1.15); }
+                            else { m = 0.86 + s2 * 0.3; if(k === 3) h *= 1.35; const dry = s1 > 0.88 ? 0.5 : 0; col = [V[3] * m + dry * 0.12, V[4] * m + dry * 0.08, V[5] * m]; if(k === 3) col = col.map((w, i) => w / tuftTex.avg[i] * 1.12); }
+                        }
+                        a.set([x, V[0] - 0.015, z, rot], n * 4); b.set([col[0], col[1], col[2], h], n * 4); c[n * 2] = V[6]; c[n * 2 + 1] = V[7]; n++;
+                    }
+                    T.d[k] = { n, D: [a.slice(0, n * 4), b.slice(0, n * 4), c.slice(0, n * 2)] };
+                };
+                const ord = []; { const q = Math.ceil(R_FAR / TT) + 1; for(let z = -q; z <= q; z++) for(let x = -q; x <= q; x++) { const d = Math.hypot(Math.max(0, Math.abs(x) - 0.5), Math.max(0, Math.abs(z) - 0.5)) * TT; if(d < R_FAR) ord.push([x, z, d < R_NEAR + 2]); } ord.sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]); }
+                let kx = 1e9, kz = 1e9, todo = false, wait = 0, pcx = 0, pcz = 0, pOn = 0, pT = 0;
+                const press = () => {   // traces des roues hors de la route
+                    const cx = Math.floor(PL.x * 2), cz = Math.floor(PL.z * 2), w = (v) => ((v % PN) + PN) % PN;
+                    if(cx !== pcx || cz !== pcz) {   // les cases qui entrent dans la carte repartent à zéro
+                        const dx = clamp(cx - pcx, -PN, PN), dz = clamp(cz - pcz, -PN, PN);
+                        if(pOn > 0) { for(let q = 0; q < Math.abs(dx); q++) { const i = w(cx + Math.sign(dx) * (PN / 2 - q)); for(let j = 0; j < PN; j++) pD[j * PN + i] = 0; } for(let q = 0; q < Math.abs(dz); q++) { const j = w(cz + Math.sign(dz) * (PN / 2 - q)); pD.fill(0, j * PN, j * PN + PN); } }
+                        pcx = cx; pcz = cz;
+                    }
+                    roadAt(PL.x, PL.z);
+                    if(!Q.R || Q.dist > Q.R.hw + 0.5) {
+                        const fx = -Math.sin(PL.yaw), fz = -Math.cos(PL.yaw);
+                        for(let a = -2.2; a <= 2.2; a += 0.45) for(let b = -0.95; b <= 0.95; b += 0.475) { const i = w(Math.floor((PL.x + fx * a - fz * b) * 2)), j = w(Math.floor((PL.z + fz * a + fx * b) * 2)); pD[j * PN + i] = 255; }
+                        pOn = 620;
+                    }
+                    if(pOn > 0) { pOn--; if(++pT % 5 === 0) { for(let o = 0; o < pD.length; o++) if(pD[o]) pD[o] = pD[o] > 2 ? pD[o] - 2 : 0; } pTex.needsUpdate = true; }
+                };
+                updateTufts = () => {
+                    const qR = Q.R, qi = Q.i, qd = Q.d, qdist = Q.dist, qt = Q.t;   // la recherche de route sert aussi à la conduite : on la rend intacte
+                    press();
+                    const cx = Math.floor(camera.position.x / TT), cz = Math.floor(camera.position.z / TT);
+                    if(cx !== kx || cz !== kz || todo && --wait <= 0) {
+                        const first = !cache.size || Math.abs(cx - kx) + Math.abs(cz - kz) > 12, t0 = performance.now(); let late = false, fresh = cx !== kx || cz !== kz; kx = cx; kz = cz;
+                        for(const [x, z, near] of ord) {
+                            const key = (cx + x + 4000) * 10000 + cz + z + 4000; let T = cache.get(key);
+                            const need = !T || !T.d[3] || near && !T.d[0];
+                            if(!need) continue;
+                            if(!first && performance.now() - t0 > 1.6) { late = true; break; }
+                            if(!T) { cache.set(key, T = { x: cx + x, z: cz + z, d: [] }); T.F = field(T.x, T.z); }
+                            if(!T.d[3]) fill(T, 3); if(near && !T.d[0]) { fill(T, 0); fill(T, 1); fill(T, 2); }
+                            fresh = true;
+                        }
+                        todo = late; wait = 2;
+                        if(fresh) {
+                            const n = [0, 0, 0, 0];
+                            for(const [x, z, near] of ord) {
+                                const T = cache.get((cx + x + 4000) * 10000 + cz + z + 4000); if(!T) continue;
+                                for(let k = near ? 0 : 3; k < 4; k++) { const d = T.d[k]; if(!d || !d.n || n[k] + d.n > M[k].cap) continue; for(let q = 0; q < 3; q++) M[k].A[q].array.set(d.D[q], n[k] * (q < 2 ? 4 : 2)); n[k] += d.n; }
+                            }
+                            M.forEach((m, k) => { m.geometry.instanceCount = n[k]; m.visible = n[k] > 0; m.A.forEach((a, q) => { a.updateRange.count = n[k] * (q < 2 ? 4 : 2); a.needsUpdate = n[k] > 0; }); });
+                            if(cache.size > 1500) { let q = 400; for(const key of cache.keys()) { if(q-- <= 0) break; const T = cache.get(key); if(Math.abs(T.x - cx) > 11 || Math.abs(T.z - cz) > 11) cache.delete(key); } }
+                        }
+                    }
+                    Q.R = qR; Q.i = qi; Q.d = qd; Q.dist = qdist; Q.t = qt;
+                };
+            }
 
             // --- Trafic : petites voitures du quotidien (citadine, compacte, berline, break, ludospace) ---
             // Carrosserie « lissée » à partir de sections le long de la voiture (avant = -z) :
