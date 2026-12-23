@@ -65,7 +65,7 @@ Le sol sous la voiture vient d'être lissé (`mcorrAt`, `roadLift`, `playerGroun
 - Quartiers reconnaissables : centre d'affaires, habitations, zone industrielle.
 - Corrige les défauts de sol de la ville 3D : rue n° 175 (la voiture y reste bloquée), rue n° 188 (saut de hauteur d'environ 16 m), rue n° 142 (rebord de près de 10 m au départ), rues n° 144 et 178 (marches de près de 3 m).
 
-## Étape 7 : ma voiture
+## Étape 7 : ma voiture (faite)
 
 - Peinture avec vernis et reflets réalistes, vitres teintées, jantes, disques et étriers visibles, intérieur visible.
 - Phares, feux stop, feux de recul et clignotants qui éclairent vraiment.
