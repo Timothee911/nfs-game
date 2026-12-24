@@ -1191,9 +1191,10 @@
         // ====== MONDE OUVERT : rendu, atmosphère, nuages volumétriques ======
         const scene = new THREE.Scene();
         // Soleil bas, devant à gauche : lumière dorée rasante, longues ombres, reflets sur la route mouillée
-        const SUN_DIR = new THREE.Vector3(-0.50, 0.30, -0.80).normalize();
+        const SUN_DIR = new THREE.Vector3(-0.50, 0.30, -0.80).normalize();   // position du soleil : elle suit l'heure (envStep)
+        const FOGU = [SUN_DIR, new THREE.Vector3(1, 1, 1)];   // partagés par toutes les matières : soleil, teinte de la brume de son côté
         // Brume : couleurs d'écran (elle est mélangée après le tone mapping), plus chaude en regardant vers le soleil
-        const FOG_COLOR = new THREE.Color(0.73, 0.79, 0.86), FOG_WARM = [1.0, 0.87, 0.70];
+        const FOG_COLOR = new THREE.Color(0.73, 0.79, 0.86);
         const FOG_DENSITY = 0.00026, FOG_HEIGHT = 400;   // la brume s'éclaircit avec l'altitude : les sommets restent nets
         scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
         scene.matrixAutoUpdate = false;   // la scène elle-même ne bouge jamais
@@ -1320,14 +1321,17 @@
             const m = Math.min(128, near.length > LAMPS.n ? near[LAMPS.n][0] : 128);   // chaque lampe s'éteint en douceur avant de quitter la liste
             for(let i = 0; i < LAMPS.n; i++) { const e = near[i]; if(!e) { U[i].set(0, -1e4, 0, 0); continue; } const t = clamp((m - e[0]) / (m * 0.25), 0, 1); U[i].set(e[1][0], e[1][1], e[1][2], n * (i ? t * t * (3 - 2 * t) : Math.max(0.0001, t))); }
         }
-        THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n#endif';
-        THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvec3 fogRel = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tfogDepth = length( fogRel );\n\tvFogSun = dot( fogRel / max( fogDepth, 0.001 ), ' + glv(SUN_DIR.toArray()) + ' );\n\tvFogY = cameraPosition.y + fogRel.y;\n#endif';
-        THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n#endif';
+        for(const k in THREE.ShaderLib) if(THREE.ShaderLib[k].uniforms.fogColor) THREE.ShaderLib[k].uniforms.uSunD = { value: FOGU };
+        THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tuniform vec3 uSunD[ 2 ];\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n#endif';
+        THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvec3 fogRel = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tfogDepth = length( fogRel );\n\tvFogSun = dot( fogRel / max( fogDepth, 0.001 ), uSunD[ 0 ] );\n\tvFogY = cameraPosition.y + fogRel.y;\n#endif';
+        THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n\tuniform vec3 uSunD[ 2 ];\n\tuniform vec3 fogColor;\n\tvarying float fogDepth;\n\tvarying float vFogSun;\n\tvarying float vFogY;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n#endif';
         THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n\t#ifdef FOG_EXP2\n\t\tfloat fogK = 1.0 / ' + FOG_HEIGHT.toFixed(1) + ';\n\t\tfloat fogDy = ( vFogY - cameraPosition.y ) * fogK;\n'
             + '\t\tfloat fogAvg = abs( fogDy ) > 0.002 ? ( exp( - cameraPosition.y * fogK ) - exp( - vFogY * fogK ) ) / fogDy : exp( - cameraPosition.y * fogK );\n'
             + '\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDepth * fogAvg );\n\t#else\n\t\tfloat fogFactor = smoothstep( fogNear, fogFar, fogDepth );\n\t#endif\n'
-            + '\tgl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, fogColor * ' + glv([FOG_WARM[0] / FOG_COLOR.r, FOG_WARM[1] / FOG_COLOR.g, FOG_WARM[2] / FOG_COLOR.b]) + ', pow( max( vFogSun, 0.0 ), 3.0 ) * 0.6 ), fogFactor );\n#endif';   // teinte chaude proportionnelle à la brume (elle s'assombrit la nuit)
+            + '\tgl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, fogColor * uSunD[ 1 ], pow( max( vFogSun, 0.0 ), 3.0 ) * 0.75 ), fogFactor );\n#endif';   // teinte chaude proportionnelle à la brume (elle s'assombrit la nuit)
 
+        // Ombres portées : elles s'effacent en douceur au bord de la zone couverte
+        THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('return shadow;', 'vec2 shE = abs( shadowCoord.xy - 0.5 ) * 2.0;\n\t\treturn mix( shadow, 1.0, smoothstep( 0.8, 0.98, max( shE.x, shE.y ) ) );');
         const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 34000);
         camera.position.set(0, 6, 14);
         const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });   // l'antialiasing est fait dans la cible de rendu multiéchantillonnée (FX.rt) : inutile en double sur le canvas
@@ -1379,19 +1383,20 @@
                 }` });
         const fxFinal = new THREE.ShaderMaterial({
             uniforms: { tSrc: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, uBloom: { value: 0.55 }, uSpeed: { value: 0 }, uNitro: { value: 0 },
-                uTint: { value: FX.tint }, uSat: { value: 1.08 }, uCon: { value: 1.08 }, uVig: { value: 0.32 }, uTime: { value: 0 }, uFull: { value: 1 }, uAsp: { value: 1 } },
+                uTint: { value: FX.tint }, uSat: { value: 1.08 }, uCon: { value: 0.2 }, uToe: { value: new THREE.Vector3(0.012, 0.014, 0.018) }, uVig: { value: 0.32 }, uTime: { value: 0 }, uFull: { value: 1 }, uAsp: { value: 1 } },
             vertexShader: FX_VERT, depthTest: false, depthWrite: false,
             fragmentShader: `uniform sampler2D tSrc; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
-                uniform float uBloom; uniform float uSpeed; uniform float uNitro; uniform vec3 uTint; uniform float uSat; uniform float uCon; uniform float uVig; uniform float uTime; uniform float uFull; uniform float uAsp;
+                uniform float uBloom; uniform float uSpeed; uniform float uNitro; uniform vec3 uTint; uniform float uSat; uniform float uCon; uniform vec3 uToe; uniform float uVig; uniform float uTime; uniform float uFull; uniform float uAsp;
                 varying vec2 vUv;
                 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
                 void main() {
                     vec2 d = vUv - vec2(0.5, 0.47); float r = length(d * vec2(uAsp, 1.0));
                     vec3 c;
                     if(uFull > 0.5 && (uSpeed > 0.01 || uNitro > 0.01)) {
-                        // flou radial : plus fort sur les bords, nul au centre ; aberration chromatique à la nitro
-                        float amt = (uSpeed * 0.022 + uNitro * 0.02) * smoothstep(0.12, 0.75, r);
-                        vec2 ca = d * uNitro * 0.006 * smoothstep(0.2, 0.8, r);
+                        // flou radial sur les bords de l'image ; aberration chromatique à la nitro
+                        float side = smoothstep(0.0, 0.26, abs(d.x) - max(0.0, -d.y) * 1.5 - 0.1);   // la route reste nette : seuls les côtés filent
+                        float amt = (uSpeed * 0.018 + uNitro * 0.014) * smoothstep(0.3, 0.95, r) * side;
+                        vec2 ca = d * uNitro * 0.0035 * smoothstep(0.35, 0.95, r) * side;
                         c = vec3(0.0);
                         for(int i = 0; i < 8; i++) {
                             vec2 o = -d * amt * float(i) / 7.0;
@@ -1404,8 +1409,9 @@
                     c *= uTint;
                     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
                     c = mix(vec3(l), c, uSat);
-                    c = clamp((c - 0.5) * uCon + 0.5, 0.0, 1.0);
-                    c = c * c * (3.0 - 2.0 * c) * 0.25 + c * 0.75;   // léger S filmique
+                    c = clamp(c, 0.0, 1.0);
+                    c = mix(c, c * c * (3.0 - 2.0 * c), uCon);   // léger S filmique
+                    c += uToe * pow(1.0 - c, vec3(6.0));          // les noirs gardent un peu de matière
                     c *= 1.0 - uVig * smoothstep(0.38, 1.05, r);
                     c += (hash(vUv * 731.0 + fract(uTime)) - 0.5) * 0.018;   // grain très léger (évite les bandes dans le ciel)
                     gl_FragColor = vec4(c, 1.0);
@@ -1459,34 +1465,61 @@
         const SKY_VERT = 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
         const skyMat = new THREE.ShaderMaterial({
             side: THREE.BackSide, depthWrite: false, fog: false,
-            uniforms: { uSun: { value: SUN_DIR }, uClouds: { value: emptyCube.texture }, uCloudOn: { value: 0 }, uDay: { value: 1 }, uRain: { value: 0 }, uFogC: { value: FOG_COLOR.clone() } },
+            uniforms: { uSun: { value: SUN_DIR }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uLit: { value: SUN_DIR.clone() }, uClouds: { value: emptyCube.texture }, uCloudOn: { value: 0 }, uDay: { value: 1 }, uLow: { value: 0 }, uHi: { value: 0 }, uRain: { value: 0 }, uHaze: { value: FOG_DENSITY * FOG_HEIGHT }, uT: { value: 0 },
+                uZen: { value: new THREE.Color(0.055, 0.15, 0.42) }, uHor: { value: new THREE.Color(0.24, 0.43, 0.80) }, uGlow: { value: new THREE.Color(1, 0.72, 0.42) }, uCs: { value: new THREE.Color(2.7, 2.16, 1.57) }, uCa: { value: new THREE.Color(0.45, 0.55, 0.76) }, uFogC: { value: FOG_COLOR.clone() }, uWarm: { value: FOGU[1] } },
             vertexShader: SKY_VERT,
-            // uDay : 1 le jour, 0 la nuit (ciel sombre, étoiles, nuages éteints) ; uRain : ciel couvert gris ; uFogC : couleur de la brume
-            fragmentShader: `varying vec3 vDir; uniform vec3 uSun; uniform samplerCube uClouds; uniform float uCloudOn; uniform float uDay; uniform float uRain; uniform vec3 uFogC;
+            // uDay : 1 le jour, 0 la nuit ; uLow : soleil bas ; uHi : soleil haut (éclairage des nuages) ; uLit : astre qui éclaire ; uCs / uCa : lumière directe et ambiante des nuages ; uFogC : couleur de la brume
+            fragmentShader: `varying vec3 vDir; uniform vec3 uSun, uMoon, uLit, uZen, uHor, uGlow, uCs, uCa, uFogC, uWarm; uniform samplerCube uClouds; uniform float uCloudOn, uDay, uLow, uHi, uRain, uHaze, uT;
+                float h3(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+                float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(mix(h3(i), h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 0.0)), h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+                               mix(mix(h3(i + vec3(0.0, 0.0, 1.0)), h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 1.0)), h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }
+                float hg(float c, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
                 void main() {
                     vec3 d = normalize(vDir);
-                    float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
-                    vec3 col = mix(vec3(0.24, 0.43, 0.80), vec3(0.055, 0.15, 0.42), smoothstep(0.0, 0.75, h));
-                    vec3 night = mix(vec3(0.014, 0.022, 0.05), vec3(0.002, 0.004, 0.014), smoothstep(0.0, 0.6, h));
-                    col = mix(night, col, uDay);
-                    vec3 sunC = vec3(1.0, 0.72, 0.42);
-                    col += sunC * (0.30 * pow(s, 5.0) + 1.0 * pow(s, 36.0) + 5.0 * pow(s, 420.0)) * uDay * (1.0 - 0.8 * uRain);
-                    vec4 c = textureCube(uClouds, d) * uCloudOn;
-                    col = col * (1.0 - c.a) + c.rgb * c.rgb * 9.0 * mix(0.025, 1.0, uDay);
-                    col = mix(col, vec3(0.30, 0.33, 0.37) * mix(0.03, 1.0, uDay), uRain * 0.85);
-                    col += vec3(1.0, 0.9, 0.75) * 60.0 * smoothstep(0.99990, 0.99997, s) * pow(1.0 - c.a, 6.0) * uDay * (1.0 - uRain);
-                    if(uDay < 0.6 && d.y > 0.0) {   // étoiles
-                        vec3 q = floor(d * 380.0);
-                        float st = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-                        col += vec3(0.9, 0.95, 1.0) * step(0.9982, st) * (1.0 - uDay / 0.6) * (1.0 - c.a) * (1.0 - uRain) * smoothstep(0.0, 0.15, d.y) * 1.6;
+                    float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0), nk = 1.0 - uDay, up = smoothstep(-0.10, 0.03, uSun.y);
+                    vec3 col = mix(uHor, uZen, smoothstep(0.0, 0.75, h));
+                    // lueur du couchant et de l'aube, étalée sur l'horizon du côté du soleil
+                    float az = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(uSun.xz));
+                    col += uGlow * uLow * pow(1.0 - h, 7.0) * az * az * az * 0.8;
+                    col += uGlow * (0.22 * pow(s, 6.0) + 0.45 * pow(s, 40.0) + 2.2 * pow(s, 500.0)) * up * (1.0 - 0.8 * uRain);
+                    vec4 c = textureCube(uClouds, d) * uCloudOn; vec3 cl = c.rgb * c.rgb;
+                    float clr = 1.0 - c.a;
+                    if(nk > 0.4 && d.y > 0.0) {   // étoiles, voie lactée, lune
+                        float vis = smoothstep(0.4, 0.95, nk) * (1.0 - uRain) * smoothstep(0.0, 0.18, d.y);
+                        vec3 st = vec3(0.0);
+                        for(int k = 0; k < 2; k++) {
+                            vec3 q = d * (k == 0 ? 130.0 : 230.0), id = floor(q); float a = h3(id + float(k) * 19.0);
+                            if(a > (k == 0 ? 0.985 : 0.975)) {
+                                vec3 o = vec3(h3(id + 3.1), h3(id + 7.7), h3(id + 11.3)) * 0.5 + 0.25; float e = length(q - id - o), b = h3(id + 23.0);
+                                st += mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.68), h3(id + 31.0)) * smoothstep(0.34, 0.05, e) * (0.25 + 2.2 * b * b * b) * (0.8 + 0.2 * sin(uT * (2.0 + 4.0 * b) + a * 900.0)) * (k == 0 ? 1.0 : 0.45);
+                            }
+                        }
+                        float mw = dot(d, vec3(0.52, 0.36, -0.775)), mb = exp(-mw * mw * 16.0), mn = vn(d * 5.0) * 0.55 + vn(d * 13.0) * 0.3 + vn(d * 31.0) * 0.15;
+                        st += vec3(0.62, 0.70, 1.0) * mb * smoothstep(0.32, 0.85, mn) * 0.055;
+                        col += st * vis * clr * clr;
+                        float md = max(dot(d, uMoon), 0.0), mu = smoothstep(-0.02, 0.08, uMoon.y) * smoothstep(0.4, 0.9, nk) * (1.0 - uRain);
+                        col += vec3(0.62, 0.74, 1.0) * (0.035 * pow(md, 24.0) + 0.11 * pow(md, 420.0)) * mu;
+                        if(md > 0.999) {
+                            vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon)), my = cross(uMoon, mx); vec2 m = vec2(dot(d, mx), dot(d, my)) / 0.021; float m2 = dot(m, m);
+                            vec3 n = vec3(m, sqrt(max(0.0, 1.0 - m2))); float sea = vn(n * 2.3 + 4.0) * 0.65 + vn(n * 6.0) * 0.35;
+                            float ml = smoothstep(-0.08, 0.5, dot(n, vec3(0.62, 0.25, 0.74)));
+                            col = mix(col, vec3(1.0, 0.95, 0.85) * (0.02 + ml * (0.55 + 0.75 * smoothstep(0.35, 0.62, sea))), smoothstep(1.0, 0.86, m2) * mu * clr);
+                        }
                     }
-                    if(d.y < 0.0) col = mix(col, vec3(0.05, 0.06, 0.04) * mix(0.05, 1.0, uDay), smoothstep(0.0, 0.2, -d.y));
+                    // Nuages : la forme et ses deux éclairages (soleil bas, soleil haut) sont précalculés, la couleur suit l'heure
+                    float ct = dot(d, uLit), ph = min(0.55 + 0.45 * mix(hg(ct, 0.72), hg(ct, -0.2), 0.4), 2.4);
+                    col = col * clr + uCs * mix(cl.r, cl.g, uHi) * ph + uCa * cl.b;
+                    col = mix(col, uCa * (0.42 + 0.34 * cl.b + 0.16 * h + 0.10 * vn(d * vec3(5.0, 11.0, 5.0) + uT * 0.02)), uRain * 0.93);   // ciel bouché
+                    col += uGlow * 45.0 * smoothstep(0.99990, 0.99997, s) * pow(clr, 6.0) * up * (1.0 - uRain);
+                    if(d.y < 0.0) col = mix(col, vec3(0.05, 0.06, 0.04) * mix(0.10, 1.0, uDay), smoothstep(0.0, 0.2, -d.y));
                     gl_FragColor = vec4(col, 1.0);
                     #include <tonemapping_fragment>
                     #include <encodings_fragment>
-                    float haze = d.y > 0.0 ? 1.0 - exp(-${(FOG_DENSITY * FOG_HEIGHT).toFixed(4)} * (1.0 + 2.4 * uRain) / max(d.y, 0.004)) : 1.0;
+                    float haze = d.y > 0.0 ? 1.0 - exp(-uHaze / max(d.y, 0.004)) : 1.0;
                     #if defined( TONE_MAPPING )
-                    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogC, uFogC * ${glv([FOG_WARM[0] / FOG_COLOR.r, FOG_WARM[1] / FOG_COLOR.g, FOG_WARM[2] / FOG_COLOR.b])}, pow(s, 3.0) * 0.6 * uDay), haze);
+                    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogC, uFogC * uWarm, pow(s, 3.0) * 0.75), haze);
+                    gl_FragColor.rgb += (vec3(1.0, 0.88, 0.66) * smoothstep(0.99976, 0.99990, s) + vec3(0.9, 0.55, 0.28) * 0.4 * pow(s, 260.0)) * uLow * up * pow(clr, 2.0) * exp(-uHaze * 1.5) * (1.0 - uRain);   // disque du soleil bas, visible à travers la brume
                     #endif
                 }`
         });
@@ -1506,18 +1539,20 @@
                     gl_FragColor = vec4(col, 1.0); }`
         });
 
-        // Reflets : le ciel (nuages compris) sert d'environnement aux carrosseries, à la chaussée mouillée et aux lacs
-        function buildEnv(rend, mat) {
+        // Reflets : le ciel (nuages compris) sert d'environnement aux carrosseries, à la chaussée mouillée et aux lacs.
+        // La texture reste la même : elle est repeinte sur place quand le ciel change, sans que les matières aient à être préparées de nouveau.
+        const ENVM = { pm: null, rt: null, sc: null };
+        function skyEnv() {
             try {
-                const envScene = new THREE.Scene();
-                envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat));
-                const pm = new THREE.PMREMGenerator(rend);
-                const tex = pm.fromScene(envScene).texture;
-                pm.dispose();
-                return tex;
-            } catch (e) { return null; }
+                if(!ENVM.pm) { ENVM.pm = new THREE.PMREMGenerator(renderer); ENVM.sc = new THREE.Scene(); ENVM.sc.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat)); }
+                const rt = ENVM.pm.fromScene(ENVM.sc);
+                if(!ENVM.rt) { ENVM.rt = rt; scene.environment = rt.texture; return; }
+                const old = renderer.getRenderTarget(), ac = renderer.autoClear, tm = renderer.toneMapping;
+                renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; fxCopy.uniforms.tSrc.value = rt.texture; fxPass(fxCopy, ENVM.rt);
+                renderer.toneMapping = tm; renderer.autoClear = ac; renderer.setRenderTarget(old); rt.dispose();
+            } catch (e) {}
         }
-        scene.environment = buildEnv(renderer, skyMat);
+        skyEnv();
         // Pas d'environnement PMREM dans le garage : sur certains GPU il rend la voiture noire. Les lumières directes suffisent.
 
         // Bruit 3D par texture (astuce d'Inigo Quilez : le canal vert est le rouge décalé de (37, 17))
@@ -1539,10 +1574,10 @@
         const CLOUD_Q = Math.round(+new URLSearchParams(location.search).get('ciel')) || ((renderer.capabilities.maxCubemapSize || 0) >= 4096 && (navigator.deviceMemory || 8) >= 4 ? 1536 : 1024);
         const cloudMat = new THREE.ShaderMaterial({
             depthTest: false, depthWrite: false, fog: false, toneMapped: false,
-            uniforms: { uNoise: { value: noise3Tex }, uSun: { value: SUN_DIR }, uFace: { value: 0 } },
+            uniforms: { uNoise: { value: noise3Tex }, uSun: { value: SUN_DIR.clone() }, uSunH: { value: new THREE.Vector3(-0.52, 0.79, 0.33).normalize() }, uFace: { value: 0 } },
             vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
             fragmentShader: `precision highp float;
-                varying vec2 vUv; uniform sampler2D uNoise; uniform vec3 uSun; uniform int uFace;
+                varying vec2 vUv; uniform sampler2D uNoise; uniform vec3 uSun, uSunH; uniform int uFace;
                 const float BASE = 1500.0, TOP = 4400.0, RE = 800000.0, SIG = 0.011;
                 float n3(vec3 x) { vec3 p = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
                     vec2 rg = texture2D(uNoise, (p.xy + vec2(37.0, 17.0) * p.z + f.xy + 0.5) / 256.0).rg;
@@ -1561,7 +1596,8 @@
                 }
                 float dens(vec3 p) { float d = baseDens(p); if(d <= 0.0) return 0.0;
                     return clamp((d - fbm3(p / 620.0 + 2.3) * 0.40) / 0.60, 0.0, 1.0); }
-                float hg(float c, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
+                float lit(vec3 p, vec3 s) { float od = 0.0, ls = 110.0; for(int j = 0; j < 4; j++) { p += s * ls; od += baseDens(p) * ls; ls *= 1.95; }
+                    return max(exp(-od * SIG * 0.9), 0.5 * exp(-od * SIG * 0.2)); }   // diffusion multiple approchée
                 void main() {
                     vec2 q = vUv * 2.0 - 1.0; vec3 d;
                     if(uFace == 0) d = vec3(1.0, -q.y, -q.x); else if(uFace == 1) d = vec3(-1.0, -q.y, q.x);
@@ -1575,17 +1611,13 @@
                     float t0 = 2.0 * BASE / (d.y + sqrt(dc0)), dc1 = d.y * d.y - 4.0 * a * TOP;
                     float t1 = dc1 > 0.0 ? 2.0 * TOP / (d.y + sqrt(dc1)) : d.y / (2.0 * a);
                     t1 = min(t1, t0 + 30000.0);
-                    float cosT = dot(d, uSun), ph = 0.55 + 0.45 * mix(hg(cosT, 0.72), hg(cosT, -0.2), 0.4);
-                    vec3 sunC = vec3(1.0, 0.80, 0.58) * 2.7, col = vec3(0.0);
+                    vec3 col = vec3(0.0);   // rouge : éclairé par le soleil bas, vert : par le soleil haut, bleu : par le ciel
                     float T = 1.0, dt = (t1 - t0) / 48.0, t = t0 + dt * texture2D(uNoise, gl_FragCoord.xy / 256.0).b;
                     for(int i = 0; i < 48; i++) {
                         vec3 p = d * t; float dn = dens(p);
                         if(dn > 0.004) {
-                            float od = 0.0, ls = 90.0; vec3 lp = p;
-                            for(int j = 0; j < 5; j++) { lp += uSun * ls; od += baseDens(lp) * ls; ls *= 1.7; }
-                            float sunT = max(exp(-od * SIG * 0.9), 0.5 * exp(-od * SIG * 0.2));   // diffusion multiple approchée
                             float hn = clamp((hgt(p) - BASE) / (TOP - BASE), 0.0, 1.0);
-                            vec3 lum = sunC * sunT * ph + mix(vec3(0.16, 0.19, 0.26), vec3(0.50, 0.62, 0.86), hn) * 0.9;
+                            vec3 lum = vec3(lit(p, uSun), lit(p, uSunH), 0.32 + 0.68 * hn);
                             float st = exp(-dn * SIG * dt);
                             col += T * (1.0 - st) * lum; T *= st;
                             if(T < 0.015) break;
@@ -1597,9 +1629,9 @@
                     if(dc9 > 0.0) {
                         vec3 p = d * (2.0 * h9 / (d.y + sqrt(dc9)));
                         float ci = smoothstep(0.50, 0.80, fbm4(vec3(p.x / 14000.0, p.z / 3600.0, 1.7) + n3(p / 9000.0) * 0.6)) * 0.42 * smoothstep(0.02, 0.2, d.y);
-                        col += T * ci * (sunC * (0.30 + 0.16 * ph) + vec3(0.30, 0.38, 0.52)); T *= 1.0 - ci;
+                        col += T * ci * vec3(0.40, 0.40, 0.66); T *= 1.0 - ci;
                     }
-                    gl_FragColor = vec4(sqrt(min(col, 9.0) / 9.0), 1.0 - T);
+                    gl_FragColor = vec4(sqrt(min(col, 1.0)), 1.0 - T);
                 }`
         });
         function bakeClouds(progress, done, size) {
@@ -1631,8 +1663,7 @@
                 if(k < tiles.length) requestAnimationFrame(step);
                 else {
                     skyMat.uniforms.uClouds.value = rt.texture; skyMat.uniforms.uCloudOn.value = 1;
-                    if(scene.environment && scene.environment.dispose) scene.environment.dispose();
-                    scene.environment = buildEnv(renderer, skyMat);
+                    skyEnv();
                     done();
                 }
             };
@@ -1665,7 +1696,6 @@
         sunLight.shadow.camera.updateProjectionMatrix();
         scene.add(sunLight);
         scene.add(sunLight.target);
-        const SUN_OFFSET = SUN_DIR.clone().multiplyScalar(240);
 
         // La voiture du joueur, ramenée à l'échelle réelle (4,8 m de long) : le monde est en mètres.
         // Ses couleurs sont converties pour le rendu en lumière linéaire.
@@ -1696,9 +1726,9 @@
             { k: 'mus', label: 'Volume de la musique', min: 0, max: 10, desc: 'Morceau électronique composé pour le jeu ; il s’anime avec la vitesse et les poursuites. 0 = pas de musique.' },
             { k: 'grass', label: 'Herbe en volume', opts: ['Désactivée', 'Légère', 'Dense'], desc: 'Touffes d’herbe 3D autour de la voiture. Désactivée = plus fluide.' },
             { k: 'mini', label: 'Mini-carte', opts: ['Suit la voiture', 'Nord en haut'], desc: 'Sens d’affichage de la mini-carte.' },
-            { k: 'tod', label: 'Heure', opts: ['Jour et nuit', 'Toujours le jour', 'Toujours la nuit'], desc: 'Jour et nuit : la lumière passe de la fin de journée à la nuit puis à l’aube (cycle de 14 minutes).' },
+            { k: 'tod', label: 'Heure', opts: ['Jour et nuit', 'Toujours le jour', 'Toujours la nuit', 'Toujours l’aube', 'Toujours le couchant'], desc: 'Jour et nuit : le soleil puis la lune traversent le ciel (cycle de 14 minutes).' },
             { k: 'fx', label: 'Effets visuels', opts: ['Désactivés', 'Légers', 'Complets'], desc: 'Halo lumineux (bloom), étalonnage des couleurs selon la zone et l’heure, vignette ; Complets : flou de vitesse et aberration à la nitro. Désactivés = plus fluide.' },
-            { k: 'wx', label: 'Météo', opts: ['Variable', 'Toujours sec', 'Pluie'], desc: 'La pluie rend la route glissante (adhérence réduite de 20 %) et la brume plus épaisse.' },
+            { k: 'wx', label: 'Météo', opts: ['Variable', 'Toujours sec', 'Pluie', 'Brouillard'], desc: 'Pluie : adhérence − 20 %, neige en montagne : − 28 %. Brouillard : vue réduite, route humide.' },
             { k: 'reset', label: 'Rétablir les réglages d’origine', action: true, desc: 'Remet toutes les valeurs ci-dessus par défaut.' }
         ];
 
@@ -4459,12 +4489,12 @@
         // Un fil électrique passe-t-il à moins de r mètres (vu de dessus) ?
         const wireNear = (x, z, r) => { const l = WIREU.hash.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if(l) for(const w of l) { const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((x - w[0]) * dx + (z - w[1]) * dz) / (dx * dx + dz * dz), 0, 1); if(Math.hypot(x - w[0] - dx * t, z - w[1] - dz * t) < r + w[4]) return true; } return false; };
         const CITYU = { mats: [], glow: [], park: [], trees: [], palm: [], sig: [], sigBy: new Map(), t: { value: 0 } };   // villes : enseignes, reflets, voitures garées, arbres, feux
-        const ROADU = { uNight: { value: 0 }, uWet: { value: 0 }, mats: [] };
+        const ROADU = { uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, mats: [] };
         function patchRoadShader(sh, det, W, only) {
             sh.uniforms.uDet = { value: det }; sh.uniforms.uRW = { value: W }; sh.uniforms.uDM = { value: det.mean };
-            sh.uniforms.uNight = ROADU.uNight; sh.uniforms.uWet = ROADU.uWet;
+            sh.uniforms.uNight = ROADU.uNight; sh.uniforms.uWet = ROADU.uWet; sh.uniforms.uSnow = ROADU.uSnow;
             sh.vertexShader = 'attribute vec4 aR, aT;\nvarying highp vec4 vR; varying vec4 vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvR = aR; vT = aT;');
-            sh.fragmentShader = 'uniform sampler2D uDet; uniform float uRW, uNight, uWet; uniform vec2 uDM;\nvarying highp vec4 vR; varying vec4 vT;\n' + BUMP_GLSL + `
+            sh.fragmentShader = 'uniform sampler2D uDet; uniform float uRW, uNight, uWet, uSnow; uniform vec2 uDM;\nvarying highp vec4 vR; varying vec4 vT;\n' + BUMP_GLSL + `
             float roadH( vec2 mp, float g, float p ) {
                 vec4 a = texture2D( uDet, mp / 1.6 ), b = texture2D( uDet, mp / 0.55 + vec2( 0.37, 0.61 ) );
                 return mix( mix( a.g * 0.004 + b.g * 0.0016, a.g * 0.0009, p ), a.a * 0.02 + b.a * 0.004, g );
@@ -4518,12 +4548,21 @@
                 diffuseColor.rgb *= mix( 1.0, mix( rAlbA, rAlbG, rG ), 0.35 + 0.65 * rFade );
                 diffuseColor.rgb *= 1.0 - 0.38 * uWet * ( 1.0 - 0.4 * rG );
                 diffuseColor.rgb = mix( diffuseColor.rgb, ( rPt.y > rPt.x ? vec3( 0.60, 0.33, 0.015 ) : vec3( 0.60, 0.60, 0.57 ) ) * ( 1.0 + 0.4 * ( rD1.r - uDM.x ) ), ` + (only ? '1.0' : 'rP') + ` );
-                ` + (only ? 'diffuseColor.a = rP; if( rP < 0.01 ) discard;' : ''))
+                // neige sur la chaussée : tassée et grise dans les traces de roues, épaisse au milieu et sur les bords
+                float rS = 0.0;
+                if( uSnow > 0.01 ) {
+                    float rLw = uRW > 22.0 ? 4.5 : uRW * 0.5, rLn = abs( mod( abs( vR.x ), rLw ) - rLw * 0.5 ), rTk = 1.0 - smoothstep( 0.1, 0.65, abs( rLn - 0.85 ) );
+                    float rSn = 1.1 * ( texture2D( uDet, rMP / 11.3 ).g - uDM.y ) + 0.5 * ( rD1.g - uDM.y );
+                    rS = smoothstep( 0.1, 0.6, uSnow * 1.2 + rSn - 0.35 * rTk * ( 1.0 + rSn ) );
+                    diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.66, 0.71, 0.78 ), vec3( 0.27, 0.30, 0.34 ), rTk * 0.75 ), rS * 0.92 );
+                }
+                ` + (only ? 'diffuseColor.a = rP * ( 1.0 - rS ); if( diffuseColor.a < 0.01 ) discard;' : ''))
                 .replace('#include <roughnessmap_fragment>', `
                 // sec : mat ; pluie : film d'eau lisse, flaques dans les creux
                 float rR = mix( max( rRM.g, 0.66 ), 0.62, rP ), rWt = smoothstep( 0.62, 0.2, rRM.g );
                 float roughnessFactor = clamp( rR + ( 0.5 - rD1.g ) * 0.14 * ( 1.0 - rG ), 0.04, 1.0 );
-                roughnessFactor = mix( roughnessFactor, mix( 0.44, 0.16, rWt ), uWet * ( 1.0 - 0.75 * rG ) );`)
+                roughnessFactor = mix( roughnessFactor, mix( 0.44, 0.16, rWt ), uWet * ( 1.0 - 0.75 * rG ) );
+                roughnessFactor = mix( roughnessFactor, 0.92, rS );`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 if( rFade > 0.0 ) {
                     vec2 rdx = dFdx( rMP ), rdy = dFdy( rMP );
@@ -4531,7 +4570,7 @@
                     vec2 rdH = vec2( roadH( rMP + rdx, rG, rP ) - rh0, roadH( rMP + rdy, rG, rP ) - rh0 ) * rFade * ( 1.0 - 0.7 * uWet );
                     normal = bumpN( -vViewPosition, normal, rdH, gl_FrontFacing ? 1.0 : -1.0 );
                 }`)
-                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular *= 1.0 - 0.75 * uWet;')   // sous la pluie le soleil est voilé
+                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( 1.6 ) ) * 0.7;')   // reflet du soleil rasant sur la route : présent, jamais aveuglant
                 .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 // plots réfléchissants (un tous les 12 m sur l'axe et entre les voies) et peinture à billes de verre, la nuit
                 if( uNight > 0.01 && vT.w > 0.5 && vT.w < 1.5 ) {
@@ -7954,11 +7993,11 @@
         // Ce que font les quatre pneus à cet instant
         let fxAcc = [0, 0, 0, 0], brkHeat = 0;
         function wheelFx(dt) {
-            const v = Math.hypot(PL.vx, PL.vz), sinY = Math.sin(PL.yaw), cosY = Math.cos(PL.yaw), fx = -sinY, fz = -cosY, wet = WX.rain;
+            const v = Math.hypot(PL.vx, PL.vz), sinY = Math.sin(PL.yaw), cosY = Math.cos(PL.yaw), fx = -sinY, fz = -cosY, wet = WX.wr;
             const thr = keys.ArrowUp || keys.z || keys.w ? 1 : PAD.thr, brk = keys.ArrowDown || keys.s ? 1 : PAD.brk, hb = !!keys[' '] || PAD.hb;
             const lat = (k) => Math.abs(-PL.vl - (k < 2 ? -1.2 : 1.5) * PL.w - (k < 2 ? PL.vf * Math.tan(PL.steer * 0.42 * 0.35) : 0));   // glissement latéral de l'essieu
             const spinUp = ENG.on && PL.vf > -0.5 && v < 11 && !hb ? thr * (1 - v / 11) * (PL.accA > 3 ? 1 : 0.35) : 0, dead = PL.wreck > 0;
-            const loose = !PL.onRoad && !PL.paved, sn = ZTW[1], sa = ZTW[2];
+            const snR = WX.sr > 0.35 && (PL.onRoad || PL.paved), loose = snR || !PL.onRoad && !PL.paved, sn = snR ? 1 : ZTW[1], sa = snR ? 0 : ZTW[2];   // snR : route enneigée
             AU.slip = AU.lock = 0;   // glissement des pneus, pour le son
             for(let k = 0; k < 4; k++) {
                 const rear = k > 1, sl = v > 4 ? clamp((lat(k) - 2.2) / 7, 0, 1) : 0, lock = rear && hb && v > 5 ? 0.8 : brk > 0.8 && v > 9 && PL.accA < -10 ? 0.4 : 0, m = dead ? 0 : Math.max(sl, lock, rear ? spinUp * 0.8 : 0);
@@ -8101,8 +8140,7 @@
             }
             // Le ciel et l'ombre du soleil suivent la voiture ; les dalles de forêt lointaines sont masquées
             sky.position.set(PL.x, 0, PL.z);
-            sunLight.position.set(PL.x + SUN_OFFSET.x, PL.y + SUN_OFFSET.y, PL.z + SUN_OFFSET.z);
-            sunLight.target.position.set(PL.x, PL.y, PL.z);
+            sunPlace();
             for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2 && (!c.night || ROADU.uNight.value > 0.01); }
             { const w = ROADU.uNight.value * ROADU.uWet.value > 0.02; for(const [m, x, z] of CITYU.wet) m.visible = w && Math.abs(x - PL.x) < 290 && Math.abs(z - PL.z) < 290; if(CITYU.blinkMat) CITYU.blinkMat.opacity = ROADU.uNight.value * (0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(CITYU.t.value * 2.6), 3)); }
             for(const c of cactusChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 1300 * 1300; }
@@ -8913,12 +8951,12 @@
             if(AU.car !== carId) { AU.car = carId; sound({ car: E }); }
             glide(AU.gate.gain, off ? 0 : 1, 0.04); glide(AU.mGate.gain, muted || leaving ? 0 : off ? 0.4 : 1, 0.25);
             if(AU.pop && ENG.flare > 0.42) { AU.pop = false; sound({ ev: 'pop' }); }   // crépitements quand le régime du démarrage retombe
-            const flare = ENG.on && ENG.flare < 0.3, cut = PL.shT > 0 && PL.shUp ? 1 : 0, v = Math.hypot(PL.vx, PL.vz), loose = !PL.onRoad && !PL.paved ? 1 : 0;
+            const flare = ENG.on && ENG.flare < 0.3, cut = PL.shT > 0 && PL.shUp ? 1 : 0, v = Math.hypot(PL.vx, PL.vz), loose = !PL.onRoad && !PL.paved ? 1 : 0.6 * sstep(0.2, 0.6, WX.sr);
             const ld = flare ? 1 : PL.shT > 0 && !PL.shUp ? 0.6 : gasNow();   // coup de gaz au démarrage et au rétrogradage
             const r = PL.rpm, rpm = r < 1000 ? r / 1000 * E.idle : E.idle + (r - 1000) / 7700 * (E.max - E.idle);
             if((AU.eT -= dt) <= 0) { AU.eT = 0.16; echoScan(); }
             sound({ set: {
-                on: ENG.on ? 1 : 0, rpm, load: ld, cut, lim: PL.lim ? 1 : 0, v, loose, snow: ZTW[1], sand: ZTW[2], wet: WX.rain, rain: WX.rain * (1 - AU.tun),
+                on: ENG.on ? 1 : 0, rpm, load: ld, cut, lim: PL.lim ? 1 : 0, v, loose, snow: ZTW[1], sand: ZTW[2], wet: WX.wr, rain: WX.rain * (1 - wxSnow()) * (1 - AU.tun),
                 slip: AU.slip, lock: AU.lock, scrape: scrape > 0 && v > 1 ? 1 : 0, nitro: PL.boost ? 1 : 0, view: camMode === 1 ? 1 : 0,
                 mus: SET.mus > 0 ? 1 : 0, heat: clamp(PL.kmh / 260 + (COP.lvl ? 0.35 : 0) + (EV.cur ? 0.25 : 0), 0, 1), em: 1 + 0.3 * upLv.moteur, et: upLv.turbo, en: upLv.nitro
             } });
@@ -9192,79 +9230,126 @@
         }
 
         // ---------- Jour / nuit et météo ----------
-        // Le soleil reste bas (les nuages sont calculés une fois pour sa position) : le cycle fait varier la lumière, le ciel,
-        // la brume et les reflets. Phase 0 à 0,42 : fin de journée ; crépuscule ; nuit (clair de lune) ; aube.
-        const TOD = { ph: 0, k: 1, envK: -1, envR: -1, envT: 0 };
-        const WX = { rain: 0, target: 0, t: 0, grip: 1 };
+        // Le soleil se lève à l'est, passe haut dans le ciel et se couche à l'ouest ; la lune prend la suite.
+        // Toutes les couleurs (lumière, ciel, nuages, brume) suivent la hauteur du soleil, de la table SKYK. ph : 0 matin, 0,46 coucher, 0,52 à 0,84 nuit, 0,90 lever.
+        const TOD = { ph: 0, k: 1, el: 30, L: SUN_DIR.clone(), envK: -1, envR: -1, envE: 99, envT: 0 };
+        const WX = { rain: 0, target: 0, fog: 0, fogT: 0, wet: 0, wr: 0, sr: 0, t: 0, grip: 1 };   // wet : eau ou neige au sol (sèche lentement) ; wr : route mouillée ; sr : route enneigée
         const CYCLE = 14 * 60;
-        const dayOf = (ph) => ph < 0.42 ? 1 : ph < 0.52 ? 1 - sstep(0.42, 0.52, ph) : ph < 0.88 ? 0 : sstep(0.88, 0.98, ph);
-        const todName = () => { const p = TOD.ph; return p < 0.42 ? 'Fin de journée' : p < 0.52 ? 'Crépuscule' : p < 0.88 ? 'Nuit' : 'Aube'; };
+        // hauteur du soleil (degrés), jour, soleil [force, couleur], ciel ambiant [force, couleur], sol, zénith, horizon, lueur, brume, brume côté soleil, exposition, nuages au soleil, nuages à l'ombre
+        const SKYK = [
+            [-14, 0, 0, 1, .4, .2, .62, .26, .38, .72, .07, .08, .12, .004, .009, .027, .018, .032, .075, 0, 0, 0, .085, .108, .165, .09, .115, .175, 1.12, 0, 0, 0, .014, .020, .038],
+            [-5, .12, 0, 1, .4, .2, .74, .40, .44, .78, .11, .10, .13, .015, .036, .125, .15, .13, .22, .60, .20, .07, .34, .33, .43, .72, .43, .34, 1.0, .40, .13, .11, .055, .06, .11],
+            [1, .62, 1.0, 1, .43, .17, .92, .52, .53, .80, .17, .14, .12, .035, .088, .27, .36, .27, .30, 1, .42, .13, .68, .56, .56, 1, .62, .36, .90, 1.5, .60, .28, .18, .18, .27],
+            [8, .92, 2.2, 1, .64, .36, 1.08, .56, .62, .88, .21, .18, .13, .05, .13, .38, .34, .40, .58, 1, .60, .28, .79, .71, .67, 1, .76, .48, .82, 2.2, 1.42, .86, .34, .38, .52],
+            [20, 1, 3.0, 1, .82, .62, 1.16, .56, .68, .95, .24, .21, .15, .055, .15, .42, .25, .43, .78, .8, .60, .38, .73, .79, .86, .94, .87, .78, .78, 2.9, 2.4, 1.8, .33, .42, .60],
+            [45, 1, 3.4, 1, .93, .81, 1.22, .57, .70, .95, .28, .25, .19, .05, .16, .46, .22, .45, .84, .45, .42, .34, .71, .80, .89, .80, .85, .90, .75, 3.1, 2.9, 2.55, .34, .43, .62]
+        ];
+        const SKV = new Float64Array(35);
+        const SUN_W = [-0.53, -0.848], SUN_S = [-0.848, 0.53];   // ouest et sud de la carte (x, z)
+        const skyArc = (v, t, up) => { const c = -Math.cos(Math.PI * t), s = Math.sin(Math.PI * t), h = Math.cos(up) * s; return v.set(SUN_W[0] * c + SUN_S[0] * h, Math.sin(up) * s, SUN_W[1] * c + SUN_S[1] * h).normalize(); };
+        const todName = () => { const e = TOD.el, am = (TOD.ph + 0.1) % 1 < 0.28 || TOD.ph > 0.68; return e < -10 ? 'Nuit' : e < 0 ? (am ? 'Aube' : 'Crépuscule') : e < 10 ? (am ? 'Lever du soleil' : 'Coucher du soleil') : am ? 'Matin' : 'Après-midi'; };
+        const todFix = () => [0, 0.33, 0.7, 0.925, 0.437][SET.tod] || 0;
+        const wxSnow = () => sstep(0.35, 0.75, ZTW[1]);   // en montagne, la pluie devient de la neige
+        function wxGround(dt) {
+            const w = Math.max(WX.rain, 0.35 * WX.fog), sn = wxSnow();
+            WX.wet += clamp(w - WX.wet, -dt / 90, dt / 25);
+            WX.wr = WX.wet * (1 - sn); WX.sr = WX.wet * sn;
+            WX.grip = 1 - 0.2 * WX.wr - 0.28 * WX.sr;
+        }
+        function wxNow() { WX.wet = Math.max(WX.rain, 0.35 * WX.fog); wxGround(0); }
         function envInit() {
-            TOD.ph = SET.tod === 1 ? 0.2 : SET.tod === 2 ? 0.7 : Math.random() * 0.36;
-            const r = SET.wx === 2 ? 1 : SET.wx === 1 ? 0 : (Math.random() < 0.3 ? 1 : 0);
-            WX.rain = WX.target = r; WX.t = 120 + Math.random() * 180;
+            TOD.ph = SET.tod ? todFix() : Math.random() * 0.36;
+            const d = Math.random();
+            WX.rain = WX.target = SET.wx === 2 || SET.wx === 0 && d < 0.28 ? 1 : 0; WX.fog = WX.fogT = SET.wx === 3 || SET.wx === 0 && d > 0.88 ? 1 : 0; WX.t = 120 + Math.random() * 180;
+            wxNow(); TOD.envT = 0; TOD.envK = -1;
             envStep(0);
         }
         function envStep(dt) {
-            if(SET.tod === 0) TOD.ph = (TOD.ph + dt / CYCLE) % 1;
-            else TOD.ph = SET.tod === 1 ? 0.2 : 0.7;
-            TOD.k = dayOf(TOD.ph);
+            TOD.ph = SET.tod ? todFix() : (TOD.ph + dt / CYCLE) % 1;
             if(SET.wx === 0) {
                 WX.t -= dt;
-                if(WX.t <= 0) { WX.t = 150 + Math.random() * 200; WX.target = WX.target ? (Math.random() < 0.6 ? 0 : 1) : (Math.random() < 0.35 ? 1 : 0); if(WX.target && WX.rain < 0.1) toast('Météo', 'La pluie arrive : la route devient glissante', ''); }
-            } else WX.target = SET.wx === 2 ? 1 : 0;
+                if(WX.t <= 0) {
+                    WX.t = 150 + Math.random() * 200; const d = Math.random(), was = WX.target || WX.fogT, low = TOD.el < 12 ? 0.3 : 0.1;
+                    if(was && d < 0.65) WX.target = WX.fogT = 0; else { const f = Math.random() < low; WX.target = d < (was ? 1 : 0.5) && !f ? 1 : 0; WX.fogT = f ? 1 : 0; }
+                    if(WX.target && WX.rain < 0.1) toast('Météo', wxSnow() > 0.5 ? 'La neige arrive : la route devient très glissante' : 'La pluie arrive : la route devient glissante', '');
+                    else if(WX.fogT && WX.fog < 0.1) toast('Météo', 'Le brouillard se lève : prudence', '');
+                }
+            } else { WX.target = SET.wx === 2 ? 1 : 0; WX.fogT = SET.wx === 3 ? 1 : 0; }
             WX.rain = clamp(WX.rain + clamp(WX.target - WX.rain, -dt / 30, dt / 30), 0, 1);
-            WX.grip = 1 - 0.2 * WX.rain;
-            // Lumière
-            const k = TOD.k, n = 1 - k, r = WX.rain;
-            ROADU.uNight.value = clamp((n - 0.35) * 2, 0, 1); ROADU.uWet.value = r; ROADU.mats.forEach(m => { m.emissiveIntensity = 0.55 * ROADU.uNight.value; }); CITYU.mats.forEach(([m, d, n2]) => { m.emissiveIntensity = d + (n2 - d) * ROADU.uNight.value; });
-            sunLight.intensity = 3.4 * Math.pow(k, 1.4) * (1 - 0.6 * r) + 0.28 * n;   // la nuit : clair de lune, même direction
-            sunLight.color.setRGB(1.0 - 0.5 * n, 0.80 - 0.08 * n, 0.58 + 0.38 * n);
-            hemi.intensity = 0.8 * (0.14 + 0.86 * k) * (1 - 0.15 * r) + 0.12 * r * k;
-            hemi.color.setRGB(0.55 - 0.32 * n, 0.68 - 0.3 * n, 0.95 - 0.2 * n);
-            renderer.toneMappingExposure = 0.78 + 0.3 * n + 0.06 * r;
-            const fk = 0.055 + 0.945 * k, gr = r * 0.6;
-            for(let q = 0; q < 4; q++) ZTW[q] += (ZTT[q] - ZTW[q]) * Math.min(1, dt * 0.7);   // ambiance de la zone traversée : brume froide en montagne, voile chaud dans le désert
-            const zmt = ZTW[1] * 0.55, zdt = ZTW[2] * 0.4, fr0 = (FOG_COLOR.r * (1 - gr) + 0.56 * gr) * fk, fg0 = (FOG_COLOR.g * (1 - gr) + 0.59 * gr) * fk, fb0 = (FOG_COLOR.b * (1 - gr) + 0.63 * gr) * fk;
-            scene.fog.color.setRGB(fr0 + (0.80 * fk - fr0) * zmt + (0.90 * fk - fr0) * zdt, fg0 + (0.86 * fk - fg0) * zmt + (0.74 * fk - fg0) * zdt, fb0 + (0.95 * fk - fb0) * zmt + (0.52 * fk - fb0) * zdt);
-            scene.fog.density = FOG_DENSITY * (1 + 2.4 * r) * (1 + 0.5 * n) * (1 + 0.45 * ZTW[1]);
-            const U = skyMat.uniforms; U.uDay.value = k; U.uRain.value = r; U.uFogC.value.copy(scene.fog.color);
-            // Reflets (environnement) : recalculés quand le ciel a assez changé
+            WX.fog = clamp(WX.fog + clamp(WX.fogT - WX.fog, -dt / 45, dt / 45), 0, 1);
+            wxGround(dt);
+            // Positions du soleil et de la lune
+            const u = (TOD.ph + 0.1) % 1, st = u < 0.56 ? u / 0.56 : 1 + (u - 0.56) / 0.44, U = skyMat.uniforms;
+            skyArc(SUN_DIR, st, 0.907); const el = TOD.el = Math.asin(SUN_DIR.y) * 57.2958;
+            if(st > 1) skyArc(U.uMoon.value, st - 1, 0.72); else U.uMoon.value.set(0, -1, 0);
+            // Lecture de la table
+            let q = 0; while(q < SKYK.length - 2 && el > SKYK[q + 1][0]) q++;
+            const A = SKYK[q], B = SKYK[q + 1], f = clamp((el - A[0]) / (B[0] - A[0]), 0, 1), V = SKV; for(let i = 0; i < 35; i++) V[i] = A[i] + (B[i] - A[i]) * f;
+            const k = TOD.k = V[1], n = 1 - k, r = WX.rain, fo = WX.fog, dull = Math.max(r, 0.9 * fo);
+            for(let z = 0; z < 4; z++) ZTW[z] += (ZTT[z] - ZTW[z]) * Math.min(1, dt * 0.7);   // ambiance de la zone traversée : brume froide en montagne, voile chaud dans le désert
+            ROADU.uNight.value = clamp(Math.max((n - 0.35) * 2, 0.5 * fo), 0, 1); ROADU.uWet.value = WX.wr; ROADU.uSnow.value = WX.sr;
+            ROADU.mats.forEach(m => { m.emissiveIntensity = 0.55 * ROADU.uNight.value; }); CITYU.mats.forEach(([m, d, n2]) => { m.emissiveIntensity = d + (n2 - d) * ROADU.uNight.value; });
+            // Lumière directe : le soleil, puis la lune. Elles se relaient quand les deux sont éteintes.
+            const sI = V[2] * sstep(-2, 1.5, el) * (1 - 0.86 * dull), mI = 0.62 * sstep(0.05, 0.3, U.uMoon.value.y) * sstep(0.6, 0.95, n) * (1 - 0.8 * dull), moon = mI > sI;
+            TOD.L.copy(moon ? U.uMoon.value : SUN_DIR); TOD.L.y = Math.max(TOD.L.y, 0.13); TOD.L.normalize(); U.uLit.value.copy(el < -8 ? U.uMoon.value : SUN_DIR);
+            sunLight.intensity = Math.max(sI, mI); if(moon) sunLight.color.setRGB(0.50, 0.66, 1.0); else sunLight.color.setRGB(V[3], V[4], V[5]);
+            hemi.intensity = V[6] * (1 + 0.12 * dull * k);
+            const g = dull * 0.55, lum = 0.3 * V[7] + 0.5 * V[8] + 0.2 * V[9]; hemi.color.setRGB(V[7] + (lum - V[7]) * g, V[8] + (lum - V[8]) * g, V[9] + (lum - V[9]) * g); hemi.groundColor.setRGB(V[10], V[11], V[12]);
+            renderer.toneMappingExposure = V[28] + 0.05 * dull;
+            // Ciel et nuages
+            U.uDay.value = k; U.uRain.value = Math.max(r, 0.85 * fo); U.uLow.value = 1 - sstep(6, 24, el); U.uHi.value = el < -8 ? 0.6 : 1 - (1 - sstep(16, 44, el)) * (st < 0.5 || st > 1.5 ? 0.45 : 1); U.uT.value = time % 1000;
+            U.uZen.value.setRGB(V[13], V[14], V[15]); U.uHor.value.setRGB(V[16], V[17], V[18]); U.uGlow.value.setRGB(V[19], V[20], V[21]);
+            { const a = sstep(-8, -2, el), m = 1 - sstep(-13, -8, el); U.uCs.value.setRGB(V[29] * a + 0.030 * m, V[30] * a + 0.038 * m, V[31] * a + 0.060 * m); }   // éteints à −8° : l'astre qui les éclaire change là U.uCa.value.setRGB(V[32], V[33], V[34]);
+            // Brume : teinte de l'heure, de la zone et du temps couvert
+            const zm = ZTW[1] * 0.45, zd = ZTW[2] * 0.4, l = 0.3 * V[22] + 0.5 * V[23] + 0.2 * V[24], dk = 1 - 0.14 * r, mixc = (c, m, d2) => { let x = c + (l - c) * dull * 0.7; x += (m * l * 1.12 - x) * zm; x += (d2 * l * 1.12 - x) * zd; return x * dk; };
+            scene.fog.color.setRGB(mixc(V[22], 0.90, 1.04), mixc(V[23], 0.97, 0.88), mixc(V[24], 1.07, 0.66));
+            FOGU[1].set(1 + (V[25] / V[22] - 1) * (1 - dull), 1 + (V[26] / V[23] - 1) * (1 - dull), 1 + (V[27] / V[24] - 1) * (1 - dull));
+            scene.fog.density = FOG_DENSITY * (1 + 2.4 * r + 25 * fo * fo) * (1 + 0.35 * n + 0.5 * U.uLow.value * k) * (1 + 0.45 * ZTW[1]);
+            U.uFogC.value.copy(scene.fog.color); U.uHaze.value = scene.fog.density * FOG_HEIGHT;
+            // Reflets (environnement) : repeints quand le ciel a assez changé
             TOD.envT -= dt;
-            if(TOD.envT <= 0 && (Math.abs(k - TOD.envK) > 0.06 || Math.abs(r - TOD.envR) > 0.12)) {
-                TOD.envT = 2.5; TOD.envK = k; TOD.envR = r;
-                const old = scene.environment, env = buildEnv(renderer, skyMat);
-                if(env) { scene.environment = env; if(old && old.dispose) old.dispose(); }
-            }
+            if(TOD.envT <= 0 && (Math.abs(k - TOD.envK) > 0.06 || Math.abs(dull - TOD.envR) > 0.12 || Math.abs(el - TOD.envE) > 4 && el > -8)) { TOD.envT = 2.5; TOD.envK = k; TOD.envR = dull; TOD.envE = el; skyEnv(); }
         }
-        // Pluie : traits qui tombent autour de la caméra, ancrés dans le monde
-        const RAIN_N = 2400, rainPos = new Float32Array(RAIN_N * 6), rainGeo = new THREE.BufferGeometry();
-        for(let i = 0; i < RAIN_N; i++) { const x = (Math.random() - 0.5) * 70, y = Math.random() * 40 - 8, z = (Math.random() - 0.5) * 70; rainPos.set([x, y, z, x + 0.12, y + 0.95, z + 0.05], i * 6); }
-        rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-        const rainMat = new THREE.LineBasicMaterial({ color: 0xb8c2cc, transparent: true, opacity: 0, depthWrite: false, fog: false });
-        const rainMesh = new THREE.LineSegments(rainGeo, rainMat);
-        rainMesh.frustumCulled = false; rainMesh.visible = false; rainMesh.renderOrder = 8;
-        scene.add(rainMesh);
-        let rainCam = null;
+        // Zone d'ombre : décalée vers l'avant de la voiture, et calée sur la grille de la carte d'ombre pour que les bords ne scintillent pas en roulant
+        const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shC = new THREE.Vector3(), SH_TX = 170 / 2048;
+        function sunPlace() {
+            const L = TOD.L; shC.set(PL.x - Math.sin(camYaw) * 42, PL.y, PL.z - Math.cos(camYaw) * 42);
+            shX.set(L.z, 0, -L.x).normalize(); shY.crossVectors(L, shX);
+            const a = shC.dot(shX), b = shC.dot(shY); shC.addScaledVector(shX, Math.round(a / SH_TX) * SH_TX - a).addScaledVector(shY, Math.round(b / SH_TX) * SH_TX - b);
+            sunLight.target.position.copy(shC); sunLight.position.copy(shC).addScaledVector(L, 240);
+        }
+        // Pluie et neige : tout est calculé par la carte graphique. Les gouttes sont ancrées dans le monde et s'étirent avec la vitesse.
+        const RAINU = { uCam: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3() }, uCol: { value: new THREE.Color() }, uOp: { value: 0 } };
+        const SNOWU = { uCam: RAINU.uCam, uFall: { value: new THREE.Vector3() }, uT: { value: 0 }, uCol: { value: new THREE.Color() }, uOp: { value: 0 }, uPx: { value: 500 } };
+        const rainMesh = (() => {
+            const N = 5200, a = new Float32Array(N * 6), e = new Float32Array(N * 2);
+            for(let i = 0; i < N; i++) { const x = Math.random() * 44, y = Math.random() * 24, z = Math.random() * 44; a.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; }
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('aE', new THREE.BufferAttribute(e, 1));
+            return new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: RAINU, transparent: true, depthWrite: false,
+                vertexShader: `attribute float aE; uniform vec3 uCam, uFall, uRel; varying float vA;
+                    void main() { vec3 B = vec3(44.0, 24.0, 44.0), p = mod(position + uFall - uCam, B) - B * 0.5; float d = length(p); vA = smoothstep(0.8, 3.0, d) * (1.0 - smoothstep(13.0, 21.5, d)) * (1.0 - 0.75 * aE);
+                        gl_Position = projectionMatrix * viewMatrix * vec4(uCam + p - uRel * aE, 1.0); }`,
+                fragmentShader: 'uniform vec3 uCol; uniform float uOp; varying float vA; void main() { gl_FragColor = vec4(uCol, uOp * vA); }' }));
+        })();
+        const snowMesh = (() => {
+            const N = 8000, a = new Float32Array(N * 3), g = new THREE.BufferGeometry(); for(let i = 0; i < N * 3; i++) a[i] = Math.random() * (i % 3 === 1 ? 20 : 36); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+            return new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: SNOWU, transparent: true, depthWrite: false,
+                vertexShader: `uniform vec3 uCam, uFall; uniform float uT, uPx; varying float vA;
+                    void main() { vec3 B = vec3(36.0, 20.0, 36.0), q = position + uFall + 0.5 * vec3(sin(uT * 1.1 + position.y), 0.0, cos(uT * 0.9 + position.x)), p = mod(q - uCam, B) - B * 0.5; float d = length(p), s = uPx * (0.045 + 0.05 * fract(position.x * 7.0)) / d;
+                        vA = smoothstep(0.7, 2.5, d) * (1.0 - smoothstep(11.0, 17.8, d)) * min(1.0, s / 1.6); gl_PointSize = clamp(s, 1.6, 18.0); gl_Position = projectionMatrix * viewMatrix * vec4(uCam + p, 1.0); }`,
+                fragmentShader: 'uniform vec3 uCol; uniform float uOp; varying float vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uCol, uOp * vA * smoothstep(1.0, 0.35, r)); }' }));
+        })();
+        for(const m of [rainMesh, snowMesh]) { m.frustumCulled = false; m.visible = false; m.renderOrder = 8; m.userData.dyn = true; scene.add(m); }
         function rainStep(dt) {
-            rainMesh.visible = WX.rain > 0.02;
-            if(!rainMesh.visible) { rainCam = null; return; }
-            rainMat.opacity = 0.3 * WX.rain;
-            rainMat.color.setScalar(0.25 + 0.6 * TOD.k);
-            const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-            const mx = rainCam ? cx - rainCam[0] : 0, mz = rainCam ? cz - rainCam[2] : 0;
-            rainCam = [cx, cy, cz];
-            rainMesh.position.set(cx, cy, cz);
-            const fall = 24 * dt, a = rainPos;
-            for(let i = 0; i < RAIN_N; i++) {
-                const o = i * 6;
-                let x = a[o] - mx - fall * 0.12, y = a[o + 1] - fall, z = a[o + 2] - mz - fall * 0.05;
-                if(y < -12) { y += 40; x = (Math.random() - 0.5) * 70; z = (Math.random() - 0.5) * 70; }
-                if(x < -35) x += 70; else if(x > 35) x -= 70;
-                if(z < -35) z += 70; else if(z > 35) z -= 70;
-                a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = x + 0.12; a[o + 4] = y + 0.95; a[o + 5] = z + 0.05;
-            }
-            rainGeo.attributes.position.needsUpdate = true;
+            const sn = wxSnow(), ra = WX.rain * (1 - sn), ne = WX.rain * sn, c = scene.fog.color, k = TOD.k;
+            rainMesh.visible = ra > 0.02; snowMesh.visible = ne > 0.02;
+            if(!rainMesh.visible && !snowMesh.visible) return;
+            RAINU.uCam.value.copy(camera.position);
+            const F = RAINU.uFall.value, G = SNOWU.uFall.value;   // chute cumulée, ramenée dans la boîte
+            F.set((F.x + 2.5 * dt) % 44, (F.y - 23 * dt) % 24, (F.z + 1.2 * dt) % 44); G.set((G.x + 1.6 * dt) % 36, (G.y - 1.9 * dt) % 20, (G.z + 0.7 * dt) % 36); SNOWU.uT.value = time % 1000;
+            RAINU.uRel.value.set((2.5 - PL.vx * 0.45) * 0.032, -23 * 0.032, (1.2 - PL.vz * 0.45) * 0.032);
+            RAINU.uCol.value.setRGB(0.25 + c.r * 0.75, 0.27 + c.g * 0.75, 0.32 + c.b * 0.75); RAINU.uOp.value = 0.55 * ra * (0.6 + 0.4 * k);
+            SNOWU.uCol.value.setScalar(0.42 + 0.55 * k); SNOWU.uOp.value = 0.9 * ne; SNOWU.uPx.value = renderer.domElement.height / (2 * Math.tan(camera.fov * 0.00873));
         }
 
         // ---------- Dégâts visibles : enfoncements à l'endroit des chocs, peinture arrachée, boue en bas de caisse ----------
@@ -10167,7 +10252,7 @@
                 if(gpCache.prompt !== pr.id + (r.medal || 0)) { gpCache.prompt = pr.id + (r.medal || 0); $('h-prompt').innerHTML = html; }
             }
             // Heure et météo
-            gpSet('h-env', todName() + (WX.rain > 0.5 ? ' · pluie' : WX.rain > 0.05 ? ' · averse' : ''));
+            gpSet('h-env', todName() + (WX.rain > 0.05 ? (wxSnow() > 0.5 ? ' · neige' : WX.rain > 0.5 ? ' · pluie' : ' · averse') : WX.fog > 0.3 ? ' · brouillard' : ''));
         }
         // ---------- Mini-carte et grande carte : police, défis ----------
         function gpMini(g, tr, inDisc) {
@@ -10230,9 +10315,10 @@
             const zw = ZTW;
             FX.tint.set(1 + 0.06 * zw[2] - 0.03 * zw[1] - 0.02 * n, 1 + 0.01 * zw[2] + 0.015 * zw[3] - 0.005 * zw[1], 1 - 0.08 * zw[2] + 0.06 * zw[1] + 0.05 * n - 0.01 * zw[3]);
             U.uSat.value = 1.1 + 0.06 * zw[2] - 0.08 * zw[1] - 0.12 * WX.rain;
-            U.uCon.value = 1.06 + 0.04 * zw[2] - 0.02 * zw[1];
-            U.uBloom.value = (0.28 + 0.4 * n + 0.04 * zw[1]) * (SET.fx === 1 ? 0.8 : 1);
-            U.uVig.value = 0.28 + 0.12 * FX.speed + 0.1 * FX.nitro;
+            U.uCon.value = 0.32 + 0.08 * zw[2] - 0.05 * zw[1] - 0.12 * n;
+            U.uToe.value.set(0.010 + 0.004 * n, 0.012 + 0.008 * n, 0.016 + 0.020 * n);
+            U.uBloom.value = (0.24 + 0.4 * n + 0.1 * WX.fog) * (SET.fx === 1 ? 0.8 : 1);
+            U.uVig.value = 0.24 + 0.05 * FX.speed + 0.05 * FX.nitro;
         }
         function animate() {
             requestAnimationFrame(animate);

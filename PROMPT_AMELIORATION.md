@@ -85,7 +85,7 @@ Reprends le son du moteur (`startAudio`, `updateAudio`, `playStarter`).
 - Pneus, vent, pluie, gravier, chocs, écho dans les tunnels et entre les immeubles.
 - Volumes équilibrés, sans saturation ni craquement, avec des réglages séparés : moteur, effets, musique.
 
-## Étape 9 : lumière et ambiance
+## Étape 9 : lumière et ambiance (faite)
 
 - Lumière cohérente selon l'heure : aube, journée, coucher de soleil, nuit. Ombres douces et stables, noirs jamais bouchés.
 - Ciel avec de vrais nuages, brume, étoiles et lune.
