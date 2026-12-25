@@ -4586,12 +4586,12 @@
                 cracks.push({ pts, sealed: Math.random() < 0.55, w: 1 + Math.random() * 1.2 });
             }
             const drawCracks = (g, colSealed, colOpen, k) => cracks.forEach(c => {
-                g.strokeStyle = c.sealed ? colSealed : colOpen; g.lineWidth = c.sealed ? 5 + c.w * 3 * k : c.w; g.lineJoin = g.lineCap = 'round';
+                g.strokeStyle = c.sealed ? colSealed : colOpen; g.lineWidth = c.sealed ? 2.6 + c.w * 2 * k : c.w; g.lineJoin = g.lineCap = 'round';
                 [-SH, 0, SH].forEach(o => { g.beginPath(); c.pts.forEach((p, j) => j ? g.lineTo(p[0], p[1] + o) : g.moveTo(p[0], p[1] + o)); g.stroke(); });
             });
             // Reprises d'enrobé : rectangles nets sur une voie, plus sombres ou plus clairs
             const patches = [];
-            for(let i = 0; i < 4; i++) { const c = lanes[Math.random() * lanes.length | 0], w = (2.6 + Math.random() * 1.4) * ppm; patches.push([X(c) - w / 2 + (Math.random() - 0.5) * 20, Math.random() * SH, w, Y(2 + Math.random() * 7), Math.random() < 0.55]); }
+            for(let i = 0; i < 2; i++) { const c = lanes[Math.random() * lanes.length | 0], w = (2.6 + Math.random() * 1.4) * ppm; patches.push([X(c) - w / 2 + (Math.random() - 0.5) * 20, Math.random() * SH, w, Y(2 + Math.random() * 7), true]); }
             const puddles = [];
             for(let i = 0; i < 5; i++) { const sd = Math.random() < 0.5 ? -1 : 1; puddles.push([X(sd * (hw - 0.9 - Math.random() * 0.5)), Math.random() * SH, (0.4 + Math.random() * 0.7) * ppm, Y(1 + Math.random() * 3)]); }
             lanes.forEach(c => [-0.85, 0.85].forEach(o => { if(Math.random() < 0.5) puddles.push([X(c + o), Math.random() * SH, 0.3 * ppm, Y(1.5 + Math.random() * 3)]); }));
@@ -4634,12 +4634,12 @@
                         g.fillStyle = rg; g.save(); g.translate(px, py); g.scale(1, 2.5); g.translate(-px, -py); g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); g.restore();
                     });
                 }
-                patches.forEach(([x, y, w, h, dark]) => { g.fillStyle = dark ? 'rgba(34,34,36,0.45)' : 'rgba(98,98,96,0.3)'; [-SH, 0, SH].forEach(o => g.fillRect(x, y + o, w, h)); g.strokeStyle = 'rgba(24,24,25,0.55)'; g.lineWidth = 2; [-SH, 0, SH].forEach(o => g.strokeRect(x, y + o, w, h)); });
+                patches.forEach(([x, y, w, h, dark]) => { g.fillStyle = dark ? 'rgba(40,40,41,0.34)' : 'rgba(98,98,96,0.3)'; [-SH, 0, SH].forEach(o => g.fillRect(x, y + o, w, h)); g.strokeStyle = 'rgba(24,24,25,0.55)'; g.lineWidth = 2; [-SH, 0, SH].forEach(o => g.strokeRect(x, y + o, w, h)); });
                 // Traces de roues (gomme, plus sombres et lissées) ; coulures d'huile au milieu des voies
                 lanes.forEach(c => {
                     [-0.85, 0.85].forEach(o => { const gr = g.createLinearGradient(X(c + o - 0.5), 0, X(c + o + 0.5), 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(14,14,16,0.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(X(c + o - 0.5), 0, ppm, SH); });
                     const gr = g.createLinearGradient(X(c - 0.35), 0, X(c + 0.35), 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(10,10,12,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(X(c - 0.35), 0, 0.7 * ppm, SH);
-                    for(let i = 0; i < 40; i++) { const y = Math.random() * SH, x = X(c + (Math.random() - 0.5) * 0.4), r = 4 + Math.random() * 14; g.fillStyle = 'rgba(8,8,9,' + (0.15 + Math.random() * 0.3) + ')'; wrapDo(SW, SH, x, y, r * 3, (px, py) => { g.beginPath(); g.ellipse(px, py, r * 0.6, r * 1.8, 0, 0, 7); g.fill(); }); }
+                    for(let i = 0; i < 46; i++) { const y = Math.random() * SH, x = X(c + (Math.random() - 0.5) * 0.7), r = 2 + Math.pow(Math.random(), 3) * 9; g.fillStyle = 'rgba(12,12,13,' + (0.1 + Math.random() * 0.2) + ')'; wrapDo(SW, SH, x, y, r * 3, (px, py) => { g.beginPath(); g.ellipse(px, py, r * 0.6, r * 1.8, 0, 0, 7); g.fill(); }); }
                 });
                 // Poussière et terre ramenées sur les bords
                 [-1, 1].forEach(sd => { const gr = g.createLinearGradient(X(sd * hw), 0, X(sd * (hw - 1.4)), 0); gr.addColorStop(0, 'rgba(96,82,62,0.55)'); gr.addColorStop(1, 'rgba(96,82,62,0)'); g.fillStyle = gr; g.fillRect(Math.min(X(sd * hw), X(sd * (hw - 1.4))), 0, 1.4 * ppm, SH); });
@@ -4671,9 +4671,9 @@
                 g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, SW, SH);
                 g.save(); asphaltPath(g); g.clip();
                 g.fillStyle = '#d4d4d4'; g.fillRect(0, 0, SW, SH);
-                lanes.forEach(c => [-0.85, 0.85].forEach(o => { const gr = g.createLinearGradient(X(c + o - 0.5), 0, X(c + o + 0.5), 0); gr.addColorStop(0, 'rgba(120,120,120,0)'); gr.addColorStop(0.5, 'rgba(150,150,150,0.7)'); gr.addColorStop(1, 'rgba(120,120,120,0)'); g.fillStyle = gr; g.fillRect(X(c + o - 0.5), 0, ppm, SH); }));
-                patches.forEach(([x, y, w, h, dark]) => { g.fillStyle = dark ? 'rgba(150,150,150,0.8)' : 'rgba(220,220,220,0.6)'; [-SH, 0, SH].forEach(o => g.fillRect(x, y + o, w, h)); });
-                drawCracks(g, '#7c7c7c', '#e0e0e0', 1);
+                lanes.forEach(c => [-0.85, 0.85].forEach(o => { const gr = g.createLinearGradient(X(c + o - 0.5), 0, X(c + o + 0.5), 0); gr.addColorStop(0, 'rgba(120,120,120,0)'); gr.addColorStop(0.5, 'rgba(178,178,178,0.7)'); gr.addColorStop(1, 'rgba(120,120,120,0)'); g.fillStyle = gr; g.fillRect(X(c + o - 0.5), 0, ppm, SH); }));
+                patches.forEach(([x, y, w, h, dark]) => { g.fillStyle = dark ? 'rgba(196,196,196,0.6)' : 'rgba(220,220,220,0.6)'; [-SH, 0, SH].forEach(o => g.fillRect(x, y + o, w, h)); });
+                drawCracks(g, '#a8a8a8', '#e0e0e0', 1);
                 puddles.forEach(([x, y, rx, ry]) => wrapDo(SW, SH, x, y, ry * 1.2, (px, py) => { g.save(); g.translate(px, py); g.scale(rx, ry); const rg = g.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, 'rgba(26,26,26,1)'); rg.addColorStop(0.55, 'rgba(40,40,40,0.9)'); rg.addColorStop(1, 'rgba(60,60,60,0)'); g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }));
                 g.restore();
             });
@@ -4695,6 +4695,7 @@
         // Chaussée : bitume sans répétition visible (deux lectures du plan mélangées), granulats en relief, marquage au sol calculé
         // au pixel (net et sans scintillement à toute distance), route mouillée sous la pluie, plots réfléchissants la nuit.
         // aR = (écart latéral, abscisse, distance à la coupe de début, de fin) en m ; aT = (type au début, à la fin, ligne discontinue, mode)
+        // aS = (désert, montagne, ville : 0 à 1 ; numéro de tirage de la route, 0 à 1)
         // mode : 0 = cœur de carrefour, 1 = route, 2 = coin de carrefour (ligne de rive seule), 3 = lignes seules (route prioritaire)
         const WIREU = { uPx: { value: 900 }, sz: new THREE.Vector2(), hash: new Map() };
         // Un fil électrique passe-t-il à moins de r mètres (vu de dessus) ?
@@ -4704,11 +4705,19 @@
         function patchRoadShader(sh, det, W, only) {
             sh.uniforms.uDet = { value: det }; sh.uniforms.uRW = { value: W }; sh.uniforms.uDM = { value: det.mean };
             sh.uniforms.uNight = ROADU.uNight; sh.uniforms.uWet = ROADU.uWet; sh.uniforms.uSnow = ROADU.uSnow;
-            sh.vertexShader = 'attribute vec4 aR, aT;\nvarying highp vec4 vR; varying vec4 vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvR = aR; vT = aT;');
-            sh.fragmentShader = 'uniform sampler2D uDet; uniform float uRW, uNight, uWet, uSnow; uniform vec2 uDM;\nvarying highp vec4 vR; varying vec4 vT;\n' + BUMP_GLSL + `
+            sh.vertexShader = 'attribute vec4 aR, aT, aS;\nvarying highp vec4 vR; varying vec4 vT, vSt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvR = aR; vT = aT; vSt = aS;');
+            sh.fragmentShader = 'uniform sampler2D uDet; uniform float uRW, uNight, uWet, uSnow; uniform vec2 uDM;\nvarying highp vec4 vR; varying vec4 vT, vSt;\n' + BUMP_GLSL + `
+            float rRib = 0.0;   // bande rugueuse présente ici
+            float h11( float n ) { return fract( sin( n * 12.9898 + 4.137 ) * 43758.5453 ); }
+            float h22( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) + 0.37 ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
+            float vN( vec2 p ) { vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h22( i ), h22( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h22( i + vec2( 0.0, 1.0 ) ), h22( i + 1.0 ), f.x ), f.y ); }
+            // bruit doux centré sur zéro (± 0,2 environ) ; p en « carreaux » de 6 cellules
+            float rNz( vec2 p ) { p = p * 6.0 + 200.0; return ( vN( p ) * 0.65 + vN( p * 2.3 + 7.7 ) * 0.35 - 0.5 ) * 0.55; }
+            // rainures fraisées tous les 30 cm, entre la ligne de rive et le bord de l'enrobé
+            float ribs( float l, float s ) { float e = ( uRW - 7.0 ) * 0.5 - abs( l ); return smoothstep( 0.0, 0.03, e ) * ( 1.0 - smoothstep( 0.30, 0.33, e ) ) * smoothstep( 0.25, 0.75, 0.5 + 0.5 * cos( s * 20.944 ) ); }
             float roadH( vec2 mp, float g, float p ) {
                 vec4 a = texture2D( uDet, mp / 1.6 ), b = texture2D( uDet, mp / 0.55 + vec2( 0.37, 0.61 ) );
-                return mix( mix( a.g * 0.004 + b.g * 0.0016, a.g * 0.0009, p ), a.a * 0.02 + b.a * 0.004, g );
+                return mix( mix( a.g * 0.004 + b.g * 0.0016, a.g * 0.0009, p ), a.a * 0.02 + b.a * 0.004, g ) - ( rRib > 0.0 ? 0.013 * rRib * ribs( mp.x - uRW * 0.5, mp.y ) : 0.0 );
             }
             // bande peinte de demi-largeur w autour de d = 0, bord adouci sur un pixel (f = taille du pixel en m)
             float band( float d, float w, float f ) { return clamp( ( w - abs( d ) ) / f + 0.5, 0.0, 1.0 ) * min( 1.0, 2.0 * w / f ); }
@@ -4717,7 +4726,7 @@
             vec2 roadPaint() {
                 float hw = ( uRW - 7.0 ) * 0.5, l = vR.x, s = vR.y, fl = max( fwidth( l ), 1e-4 ), fs = max( fwidth( s ), 1e-4 );
                 if( vT.w < 0.5 ) return vec2( 0.0 );
-                float edge = band( abs( l ) - hw + 0.45, 0.09, fl );
+                float edge = band( abs( l ) - hw + 0.47, uRW > 22.0 ? 0.11 : 0.075, fl ) * ( 1.0 - vSt.z );   // en ville : le caniveau borde la chaussée
                 if( vT.w > 1.5 && vT.w < 2.5 ) return vec2( edge, 0.0 );
                 if( vT.w > 2.5 ) edge = 0.0;
                 float four = step( 7.5, hw ), end = step( vR.w, vR.z ), jd = min( vR.z, vR.w ), ty = floor( mix( vT.x, vT.y, end ) + 0.5 );
@@ -4725,6 +4734,7 @@
                 float keep = mix( 1.0, step( bar, jd ), max( cross, stop ) );
                 // axe : double jaune, ou ligne discontinue quand on peut doubler
                 float yl = mix( band( abs( l ) - 0.17, 0.065, fl ), band( l, 0.07, fl ) * dash( s, 12.0, 4.0, fs ), step( 0.5, vT.z ) * ( 1.0 - four ) ) * keep;
+                yl = max( yl, vSt.z * band( abs( l ) - hw + 0.62, 0.055, fl ) * ( 1.0 - step( 16.0, jd ) ) * step( bar, jd ) * step( 0.5, ty ) );   // stationnement interdit près des carrefours
                 float wh = max( edge, four * band( abs( l ) - 4.5, 0.075, fl ) * dash( s, 12.0, 4.0, fs ) * keep );
                 // sens de circulation : à droite ; r > 0 = côté des voitures qui arrivent au carrefour
                 float r = l * ( end * 2.0 - 1.0 );
@@ -4757,8 +4767,73 @@
                 float rAlbA = 1.0 + 1.5 * ( rD1.r - uDM.x ) + 0.6 * ( rD2.r - uDM.x );
                 float rAlbG = 1.0 + 1.5 * ( rD1.b - uDM.y ) + 0.5 * ( rD2.b - uDM.y );
                 diffuseColor.rgb *= mix( 1.0, mix( rAlbA, rAlbG, rG ), 0.35 + 0.65 * rFade );
+                // ---- caractère de la route : âge, zone, chantiers ----
+                float lx = vR.x, sx = vR.y, hw = ( uRW - 7.0 ) * 0.5, eg = hw - abs( lx ), rSd = floor( vSt.w * 64.0 + 0.5 ), onR = step( 0.5, vT.w ) * step( vT.w, 1.5 );
+                float fl = max( fwidth( lx ), 1e-4 ), fs = max( fwidth( sx ), 1e-4 ), rDs = vSt.x, rMt = vSt.y, rUr = vSt.z, rA0 = 1.0 - rG;
+                // sections refaites à des dates différentes, séparées par un joint net en travers
+                float scL = mix( 230.0, 120.0, step( 0.5, rUr ) ), scP = sx / scL + h11( rSd ) , scI = floor( scP ), scD = min( fract( scP ), 1.0 - fract( scP ) ) * scL;
+                float age = onR > 0.5 ? h11( scI + rSd * 7.3 ) : 0.55, nz1 = rNz( vec2( lx / 31.0, sx / 67.0 + rSd * 0.13 ) ), nz2 = rNz( vec2( lx / 9.0 + 0.4, sx / 13.0 ) );
+                age = clamp( age * 0.85 + 0.15 + 0.35 * rMt * ( 1.0 - age ), 0.0, 1.0 );
+                vec3 tint = mix( vec3( 0.98, 0.95, 0.90 ), vec3( 1.72, 1.62, 1.46 ), age );
+                tint = mix( tint, vec3( 1.75, 1.66, 1.55 ) * ( 0.8 + 0.3 * age ), rMt * 0.7 );
+                tint = mix( tint, vec3( 2.05, 1.72, 1.32 ) * ( 0.78 + 0.35 * age ), rDs * 0.8 );
+                tint *= ( 1.0 + 0.22 * rUr ) * ( 1.0 + 0.55 * nz1 + 0.3 * nz2 );
+                diffuseColor.rgb *= mix( tint, vec3( 1.12, 1.06, 0.98 ), rG );
+                float dk = 0.0, tarS = 0.0;
+                if( onR > 0.5 ) {
+                    // joints longitudinaux entre les bandes d'enrobé, joint de reprise, fissures en travers pontées au bitume
+                    float wv = 0.05 * sin( sx * 0.31 + rSd ) + 0.35 * nz2 * 0.3;
+                    float jl = uRW > 22.0 ? min( abs( abs( lx ) - 4.62 + wv ), abs( lx + wv * 0.5 ) ) : abs( lx - 0.33 + wv );
+                    dk = 0.42 * band( jl, 0.018, fl ) * age + 0.6 * band( scD, 0.03, fs );
+                    float ck = floor( sx / 17.0 ), cr = h11( ck + rSd * 3.1 ), cs = ( ck + 0.2 + 0.6 * h11( ck * 1.7 + rSd ) ) * 17.0;
+                    float cw = 2.4 * rNz( vec2( lx / 14.0, ck * 0.173 ) ) + 0.5 * rNz( vec2( lx / 2.7, ck * 0.31 ) );
+                    tarS = step( cr, mix( 0.28, 0.75, max( rMt, rDs * 0.6 ) ) * age * ( 1.0 - 0.6 * rUr ) ) * band( sx - cs - cw, 0.035 + 0.03 * h11( ck + 0.5 ), fs ) * step( 0.12, eg ) * step( -hw + h11( ck * 2.3 ) * hw * 0.9, lx * ( h11( ck * 5.1 ) < 0.5 ? 1.0 : -1.0 ) );
+                    // freinages : gomme avant les arrêts, dérapages isolés ailleurs
+                    float ed = step( vR.w, vR.z ), jdS = min( vR.z, vR.w ), rr = lx * ( ed * 2.0 - 1.0 ), lc = uRW > 22.0 ? ( rr > 4.5 ? 6.75 : 2.25 ) : 3.0;
+                    float bk = step( 0.0, rr ) * step( 1.5, vT.x * ( 1.0 - ed ) + vT.y * ed ) * smoothstep( 2.0, 6.0, jdS ) * ( 1.0 - smoothstep( 12.0, 34.0, jdS ) );
+                    float sk = floor( sx / 90.0 ), s1 = h11( sk * 1.3 + rSd * 2.7 ), q = sx - ( sk + 0.15 + 0.4 * s1 ) * 90.0, ln = 16.0 + 26.0 * s1;
+                    float cx = ( h11( sk + 3.3 ) - 0.5 ) * hw * 1.1 + ( s1 - 0.5 ) * 3.0 * ( q / ln ) * ( q / ln );
+                    float tr = bk * 0.5 * band( abs( rr - lc + 0.8 * nz1 ) - 0.76, 0.1, fl ) + step( s1, 0.5 ) * 0.62 * smoothstep( 0.0, 5.0, q ) * ( 1.0 - smoothstep( ln * 0.5, ln, q ) ) * band( abs( lx - cx ) - 0.78, 0.11, fl );
+                    dk = max( dk, tr * ( 0.75 + 0.8 * ( rD1.g - uDM.x ) ) );
+                    rRib = ( 1.0 - rUr ) * max( step( 22.0, uRW ), step( 0.5, rMt ) ) * rFade * ( 1.0 - smoothstep( 0.05, 0.14, fs ) );
+                    if( eg > 0.0 && eg < 0.34 ) dk = max( dk, ( 1.0 - rUr ) * max( step( 22.0, uRW ), step( 0.5, rMt ) ) * mix( 0.2, 0.42 * ribs( lx, sx ), 1.0 - smoothstep( 0.05, 0.14, fs ) ) );
+                }
+                diffuseColor.rgb *= 1.0 - dk * rA0;
+                diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.017 ), tarS * 0.8 * rA0 );
+                float iron = 0.0;
+                if( rUr > 0.01 && vT.w > 0.5 && vT.w < 2.5 ) {
+                    // caniveau en béton contre la bordure, joints tous les 3 m, grilles d'égout ; plaques de fonte dans la chaussée
+                    float gt = clamp( ( 0.42 - eg ) / fl + 0.5, 0.0, 1.0 ), jt = band( abs( mod( sx, 3.0 ) - 1.5 ) - 1.49, 0.012, fs );
+                    vec3 cc = vec3( 0.245, 0.235, 0.215 ) * ( 1.0 + 1.1 * ( rD1.r - uDM.x ) + 0.5 * nz2 ) * ( 1.0 - 0.55 * jt ) * ( 1.0 - 0.45 * band( eg - 0.42, 0.02, fl ) - 0.4 * smoothstep( 0.12, -0.15, eg ) );
+                    diffuseColor.rgb = mix( diffuseColor.rgb, cc, gt * rUr ); rG *= 1.0 - rUr; tarS *= 1.0 - gt;
+                    if( onR > 0.5 ) {
+                        float gs = abs( mod( sx + rSd * 3.0, 28.0 ) - 14.0 ), gr = clamp( ( 0.36 - gs ) / fs + 0.5, 0.0, 1.0 ) * clamp( ( 0.2 - abs( eg - 0.12 ) ) / fl + 0.5, 0.0, 1.0 );
+                        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.075 ) * ( 1.0 - 0.85 * dash( sx, 0.09, 0.05, fs ) ), gr * rUr );
+                        float mk = floor( sx / 37.0 ), mh = h11( mk + rSd ), mx = lx - ( mh < 0.5 ? -1.0 : 1.0 ) * ( uRW > 22.0 ? 4.0 : 2.1 ) - ( mh - 0.5 ) * 0.8, ms = sx - ( mk + 0.3 + 0.4 * mh ) * 37.0, md = length( vec2( mx, ms ) ), fm = max( fl, fs );
+                        float sq = clamp( ( 0.62 - max( abs( mx ), abs( ms ) ) ) / fm + 0.5, 0.0, 1.0 ) * rUr; iron = clamp( ( 0.33 - md ) / fm + 0.5, 0.0, 1.0 ) * rUr;
+                        diffuseColor.rgb *= 1.0 - 0.35 * sq;
+                        float pt = smoothstep( -0.2, 0.2, sin( mx * 90.0 ) * sin( ms * 90.0 ) ) * ( 1.0 - smoothstep( 0.01, 0.03, fm ) );
+                        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.085, 0.078, 0.07 ) * ( 0.7 + 0.8 * pt ), iron ) * ( 1.0 - 0.7 * band( md - 0.345, 0.018, fm ) * rUr );
+                    }
+                }
+                // désert : gravier noyé de sable, langues de sable soufflées sur l'enrobé
+                float snd = 0.0;
+                if( rDs > 0.01 ) {
+                    float n3 = rNz( vec2( ( lx + sx * 0.5 ) / 27.0, ( sx - lx * 0.5 ) / 150.0 ) ), n4 = rNz( vec2( lx / 3.1, sx / 1.3 ) );
+                    snd = smoothstep( 0.05, 0.75, 0.36 - eg * 0.40 + 2.6 * n3 + 0.9 * n4 + 0.5 * ( uDM.x - rD1.g ) ) * step( 0.5, vT.w );
+                    snd = max( snd * 0.85, rG * clamp( 0.72 + 1.6 * n4 - 0.6 * ( rD1.a - 0.35 ), 0.0, 1.0 ) ) * rDs * ( 1.0 - rUr );
+                    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.60, 0.475, 0.30 ) * ( 0.9 + 0.5 * ( rD1.b - uDM.y ) ), snd );
+                }
+                // montagne : gravier gris, névés sur l'accotement
+                if( rMt > 0.01 ) {
+                    float n5 = rNz( vec2( lx / 5.3, sx / 11.0 ) ) + 0.6 * rNz( vec2( lx / 1.7, sx / 2.9 ) ), gy = dot( diffuseColor.rgb, vec3( 0.33 ) );
+                    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( gy ) * vec3( 1.02, 1.05, 1.1 ), rG * rMt * 0.75 );
+                    float nv = smoothstep( 0.35, 0.6, -eg * 0.3 + 1.6 * n5 ) * rG * rMt; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.78, 0.84 ), nv );
+                }
+                rP *= 1.0 - 0.8 * snd; rP *= 1.0 - 0.45 * age * smoothstep( 0.0, 0.5, dk + 0.35 + 1.2 * nz2 ) * rFade;
+                rP *= 1.0 - iron;
                 diffuseColor.rgb *= 1.0 - 0.38 * uWet * ( 1.0 - 0.4 * rG );
-                diffuseColor.rgb = mix( diffuseColor.rgb, ( rPt.y > rPt.x ? vec3( 0.60, 0.33, 0.015 ) : vec3( 0.60, 0.60, 0.57 ) ) * ( 1.0 + 0.4 * ( rD1.r - uDM.x ) ), ` + (only ? '1.0' : 'rP') + ` );
+                diffuseColor.rgb = mix( diffuseColor.rgb, ( rPt.y > rPt.x ? vec3( 0.64, 0.36, 0.02 ) : vec3( 0.66, 0.65, 0.61 ) ) * ( 1.0 + 0.4 * ( rD1.r - uDM.x ) ), ` + (only ? '1.0' : 'rP') + ` );
                 // neige sur la chaussée : tassée et grise dans les traces de roues, épaisse au milieu et sur les bords
                 float rS = 0.0;
                 if( uSnow > 0.01 ) {
@@ -4771,7 +4846,7 @@
                 .replace('#include <roughnessmap_fragment>', `
                 // sec : mat ; pluie : film d'eau lisse, flaques dans les creux
                 float rR = mix( max( rRM.g, 0.66 ), 0.62, rP ), rWt = smoothstep( 0.62, 0.2, rRM.g );
-                float roughnessFactor = clamp( rR + ( 0.5 - rD1.g ) * 0.14 * ( 1.0 - rG ), 0.04, 1.0 );
+                float roughnessFactor = clamp( rR + ( 0.5 - rD1.g ) * 0.14 * ( 1.0 - rG ) + 0.2 * snd - 0.12 * tarS - 0.2 * iron, 0.04, 1.0 );
                 roughnessFactor = mix( roughnessFactor, mix( 0.44, 0.16, rWt ), uWet * ( 1.0 - 0.75 * rG ) );
                 roughnessFactor = mix( roughnessFactor, 0.92, rS );`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -4781,7 +4856,7 @@
                     vec2 rdH = vec2( roadH( rMP + rdx, rG, rP ) - rh0, roadH( rMP + rdy, rG, rP ) - rh0 ) * rFade * ( 1.0 - 0.7 * uWet );
                     normal = bumpN( -vViewPosition, normal, rdH, gl_FrontFacing ? 1.0 : -1.0 );
                 }`)
-                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( 1.6 ) ) * 0.7;')   // reflet du soleil rasant sur la route : présent, jamais aveuglant
+                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( 1.2 ) ) * mix( 0.42, 0.75, uWet );\n\treflectedLight.indirectSpecular *= mix( 0.45, 1.0, uWet );')   // reflet du soleil rasant sur la route : présent, jamais aveuglant
                 .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 // plots réfléchissants (un tous les 12 m sur l'axe et entre les voies) et peinture à billes de verre, la nuit
                 if( uNight > 0.01 && vT.w > 0.5 && vT.w < 1.5 ) {
@@ -5455,10 +5530,35 @@
                 g.fillStyle = 'rgba(40,40,40,0.5)'; for(let x = 0; x < w; x += 128) { g.fillRect(x, 0, 2, h); g.fillRect(x + 9, h * 0.3, 3, 3); g.fillRect(x + 9, h * 0.66, 3, 3); }   // joints boulonnés
             }, 0, 0, true);
             const railMat = new THREE.MeshStandardMaterial({ map: galvTex, metalness: 0.7, roughness: 0.36, side: THREE.DoubleSide, envMapIntensity: 1.2 });
-            const railLoMat = new THREE.MeshStandardMaterial({ color: lin(0x9aa1a6), metalness: 0.7, roughness: 0.45, side: THREE.DoubleSide });
+            const railLoMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.65, side: THREE.DoubleSide });
             // Profil de lisse en W (décalage vers la route, hauteur) : deux bosses vers la chaussée, un creux au milieu
             const WB = [[-0.085, 0.765], [-0.03, 0.75], [0, 0.71], [-0.02, 0.665], [-0.07, 0.61], [-0.02, 0.555], [0, 0.51], [-0.03, 0.47], [-0.085, 0.455]];
             // Poteau en I (axe z local = vers la route), écarteur sous la lisse
+            // Muret en béton (grandes routes) et double rondin (montagne) : profils parcourus de l'arrière vers la chaussée
+            const LOG = (h, rr) => Array.from({ length: 9 }, (_, k) => [-0.1 + rr * Math.sin(k * Math.PI / 4), h + rr * Math.cos(k * Math.PI / 4)]);
+            const RAILS = {
+                acier: { profs: [WB], lo: [0.46, 0.3, 0x9aa1a6] },
+                beton: { profs: [[[-0.48, -0.4], [-0.46, 0.08], [-0.32, 0.32], [-0.262, 0.84], [-0.24, 0.862], [-0.12, 0.862], [-0.098, 0.84], [-0.04, 0.32], [0.1, 0.08], [0.115, -0.1]]], lo: [0, 0.86, 0xa39e94] },
+                bois: { profs: [LOG(0.66, 0.11), LOG(0.36, 0.10)], lo: [0.3, 0.45, 0x6b4e33] }
+            };
+            const jerTex = makeTex(512, 128, (g, w, h) => {   // béton coulé : bulles, coulures, traces de pneus, joint tous les 4 m
+                g.fillStyle = '#b7b2a7'; g.fillRect(0, 0, w, h);
+                for(let i = 0; i < 5000; i++) { const v = 140 + Math.random() * 75 | 0; g.fillStyle = 'rgba(' + v + ',' + (v - 3) + ',' + (v - 10) + ',0.28)'; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3); }
+                for(let i = 0; i < 46; i++) { const x = Math.random() * w, l = h * (0.2 + Math.random() * 0.6), gr = g.createLinearGradient(0, h * 0.5, 0, h * 0.5 + l); gr.addColorStop(0, 'rgba(60,54,46,' + (0.1 + Math.random() * 0.2) + ')'); gr.addColorStop(1, 'rgba(60,54,46,0)'); g.fillStyle = gr; g.fillRect(x, h * 0.5, 1 + Math.random() * 7, l); }
+                for(let i = 0; i < 7; i++) { g.fillStyle = 'rgba(25,24,24,' + (0.1 + Math.random() * 0.2) + ')'; g.fillRect(Math.random() * w, h * (0.72 + Math.random() * 0.12), 40 + Math.random() * 130, 1 + Math.random() * 3); }
+                const gr = g.createLinearGradient(0, h * 0.7, 0, h); gr.addColorStop(0, 'rgba(70,60,46,0)'); gr.addColorStop(1, 'rgba(70,60,46,0.5)'); g.fillStyle = gr; g.fillRect(0, h * 0.7, w, h * 0.3);
+                g.fillStyle = 'rgba(28,26,24,0.85)'; g.fillRect(0, 0, 3, h); g.fillStyle = 'rgba(230,226,214,0.4)'; g.fillRect(3, 0, 2, h);
+            }, 0, 0, true);
+            const logTex = makeTex(512, 64, (g, w, h) => {   // rondin : fil du bois, nœuds, joint tous les 4 m
+                g.fillStyle = '#80623f'; g.fillRect(0, 0, w, h);
+                for(let i = 0; i < 700; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? 'rgba(52,36,22,0.3)' : 'rgba(176,146,104,0.25)'; g.fillRect(Math.random() * w, Math.random() * h, 30 + Math.random() * 120, 1 + Math.random() * 1.5); }
+                for(let i = 0; i < 9; i++) { g.fillStyle = 'rgba(45,30,18,0.7)'; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 5, 3, 0, 0, 7); g.fill(); }
+                g.fillStyle = 'rgba(18,12,8,0.9)'; g.fillRect(0, 0, 4, h); g.fillStyle = 'rgba(120,124,128,0.9)'; g.fillRect(12, h * 0.2, 5, h * 0.1); g.fillRect(12, h * 0.7, 5, h * 0.1);
+            }, 0, 0, true);
+            RAILS.beton.mat = new THREE.MeshStandardMaterial({ map: jerTex, roughness: 0.86, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+            RAILS.bois.mat = new THREE.MeshStandardMaterial({ map: logTex, roughness: 0.82, side: THREE.DoubleSide, envMapIntensity: 0.5 });
+            RAILS.acier.mat = railMat;
+            const railOf = (R) => { if(R.cls === 0) return RAILS.beton; let a = 0, n = 0; for(let i = 0; i < R.n; i++) if(R.rail[i]) { a += zoneW(R.px[i], R.pz[i])[1]; n++; } return n && a / n > 0.5 ? RAILS.bois : RAILS.acier; };
             const postGeo = mergeGeos([
                 [new THREE.BoxGeometry(0.1, 0.74, 0.012), MX(0, 0.37, 0.05), 0x80878d], [new THREE.BoxGeometry(0.1, 0.74, 0.012), MX(0, 0.37, -0.05), 0x80878d],
                 [new THREE.BoxGeometry(0.008, 0.74, 0.1), MX(0, 0.37, 0), 0x737a80],
@@ -5466,7 +5566,8 @@
                 [new THREE.BoxGeometry(0.11, 0.012, 0.11), MX(0, 0.74, 0), 0x666c71]
             ]);
             const postMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.5 });
-            const reflGeo = new THREE.BoxGeometry(0.1, 0.06, 0.01).applyMatrix4(MX(0, 0.69, 0.255));
+            const woodPost = mergeGeos([[new THREE.CylinderGeometry(0.1, 0.11, 1.05, 8), MX(0, 0.4, 0.02), 0x6a4f33], [new THREE.CylinderGeometry(0.02, 0.1, 0.05, 8), MX(0, 0.95, 0.02), 0x7d6143]]), woodMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
+            const reflGeo = new THREE.BoxGeometry(0.1, 0.06, 0.01).applyMatrix4(MX(0, 0.69, 0.255)), reflTop = new THREE.BoxGeometry(0.02, 0.09, 0.1).applyMatrix4(MX(0, 0.9, 0.06));   // sur le muret, face aux voitures
             const reflMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.55, 0.08) });   // catadioptre orange
             const lamps = [], delin = [], chev = [];
             const wall = (rp, rn, ax, ay, az, bx, by, bz, h, nx, nz) => { rp.push(ax, ay, az, ax, ay + h, az, bx, by, bz, bx, by, bz, ax, ay + h, az, bx, by + h, bz); for(let q = 0; q < 6; q++) rn.push(nx, 0.15, nz); };
@@ -5480,6 +5581,7 @@
                     polygonOffset: true, polygonOffsetFactor: -2 - rZo(R), polygonOffsetUnits: -2 - rZo(R) * 2 });
                 mat.extensions = { derivatives: true };
                 mat.onBeforeCompile = (sh) => patchRoadShader(sh, roadDet, W);
+                const sd8 = (R.idx || 0) * 13 % 64 / 64, STY = new Float32Array((R.n + 1) * 3); for(let i = 0; i <= R.n; i++) { const k = Math.min(i, R.n - 1), w = zoneW(R.px[k], R.pz[k]); STY[i * 3] = w[2]; STY[i * 3 + 1] = w[1]; STY[i * 3 + 2] = R.urb && R.urb[i % R.n] ? 1 : 0; }
                 const rows = R.closed ? R.n + 1 : R.n, vS = Math.round(R.len / 48) / R.len, RC = 96;
                 // Portions entre deux carrefours : [début, fin, type au début, type à la fin]
                 const segs = []; { let p = 0, t = 0; (R.cuts || []).forEach(c => { if(c[0] > p) segs.push([p, c[0], t, c[2]]); p = c[1]; t = c[3]; }); if(p < rows - 1) segs.push([p, rows - 1, t, 0]); }
@@ -5489,34 +5591,41 @@
                     for(let i = 0; i < rows; i++) { const a = clamp(i - 22, 0, rows - 1), b = clamp(i + 22, 0, rows - 1); pass[i] = !R.jn[i % R.n] && Math.abs(angDiff(Math.atan2(R.tx[a], R.tz[a]), Math.atan2(R.tx[b], R.tz[b]))) < 0.12 ? 1 : 0; }
                     for(let i = 0; i < rows;) { let e = i; while(e < rows && pass[e] === pass[i]) e++; if(pass[i] && e - i < 30) pass.fill(0, i, e); i = e; }   // au moins 120 m
                 }
+                const under = new Uint8Array(rows); // un bit par colonne : ce point est recouvert par une rue de rang supérieur
+                for(let i = 0; i < rows; i++) {
+                    const over = () => Q.R && !Q.R.ghost && (rZo(Q.R) > rZo(R) || rZo(Q.R) === rZo(R) && Q.R.idx > R.idx);
+                    roadAt(R.px[i % R.n], R.pz[i % R.n], R); if(!Q.R || Q.dist > Q.R.hw + hw + 2) continue;
+                    for(let c = 0; c < 7; c++) { roadAt(R.px[i] - R.tz[i] * lat[c], R.pz[i] + R.tx[i] * lat[c], R); if(over() && Q.dist < Q.R.hw - 0.3) { under[i] |= 1 << c; } }
+                }
                 const ribbon = (r0, r1, st) => {
                     const list = [], sgA = [], brk = new Set();
                     segs.forEach(S => { const a = Math.max(r0, S[0]), b = Math.min(r1, S[1]); if(a >= b) return; for(let i = a; i < b; i += st) { list.push(i); sgA.push(S); } list.push(b); sgA.push(S); brk.add(list.length - 1); });
                     if(!list.length) { list.push(r0); sgA.push([r0, r0, 0, 0]); brk.add(0); }
-                    const nr = list.length, aR = new Float32Array(nr * 7 * 4), aT = new Float32Array(nr * 7 * 4), pos = new Float32Array(nr * 7 * 3), nor = new Float32Array(nr * 7 * 3), uv = new Float32Array(nr * 7 * 2), idx = [];
+                    const nr = list.length, aR = new Float32Array(nr * 7 * 4), aT = new Float32Array(nr * 7 * 4), aS = new Float32Array(nr * 7 * 4), pos = new Float32Array(nr * 7 * 3), nor = new Float32Array(nr * 7 * 3), uv = new Float32Array(nr * 7 * 2), idx = [];
                     for(let j = 0; j < nr; j++) {
                         const i = list[j], nx = -R.tz[i], nz = R.tx[i];
                         for(let c = 0; c < 7; c++) {
                             const ub = R.urb && R.urb[i] && (c === 0 || c === 6), lc = ub ? Math.sign(lat[c]) * (hw + 0.4) : lat[c];   // en ville l'accotement s'arrête sous la bordure du trottoir
                             const x = R.px[i] + nx * lc, z = R.pz[i] + nz * lc, o = (j * 7 + c) * 3;
                             pos[o] = x; pos[o + 1] = hAt(x, z) + ((c === 0 || c === 6) && !ub ? 0.03 : roadLift(R, i, lc) + rZo(R) * 0.004); pos[o + 2] = z;   // le bord découpé de l'accotement se pose sur le terrain
+                            if(under[i] >> c & 1) pos[o + 1] -= 0.12;
                             nrm(x, z, nor, o, 2);
                             uv[(j * 7 + c) * 2] = (lc + hw + 3.5) / W; uv[(j * 7 + c) * 2 + 1] = i * R.step * vS;
                             const S = sgA[j], q = (j * 7 + c) * 4;
                             aR[q] = lc; aR[q + 1] = i * R.step; aR[q + 2] = (i - S[0]) * R.step + (S[2] ? 0 : 500); aR[q + 3] = (S[1] - i) * R.step + (S[3] ? 0 : 500);
-                            aT[q] = S[2]; aT[q + 1] = S[3]; aT[q + 2] = pass[i]; aT[q + 3] = 1;
+                            aT[q] = S[2]; aT[q + 1] = S[3]; aT[q + 2] = pass[i]; aT[q + 3] = 1; aS[q] = STY[i * 3]; aS[q + 1] = STY[i * 3 + 1]; aS[q + 2] = STY[i * 3 + 2]; aS[q + 3] = sd8;
                         }
                         if(j < nr - 1 && !brk.has(j)) for(let c = 0; c < 6; c++) { const a = j * 7 + c, b = a + 7; idx.push(a, a + 1, b, b, a + 1, b + 1); }
                     }
                     const g = new THREE.BufferGeometry();
                     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-                    g.setAttribute('aR', new THREE.BufferAttribute(aR, 4)); g.setAttribute('aT', new THREE.BufferAttribute(aT, 4));
+                    g.setAttribute('aR', new THREE.BufferAttribute(aR, 4)); g.setAttribute('aT', new THREE.BufferAttribute(aT, 4)); g.setAttribute('aS', new THREE.BufferAttribute(aS, 4));
                     g.setIndex(idx);
                     const m = new THREE.Mesh(g, mat);
                     scene.add(m);
                     return m;
                 };
-                const rc0 = roadChunks.length;
+                const rc0 = roadChunks.length, RF = railOf(R), nP = RF.profs.reduce((a, p) => a + p.length, 0);
                 for(let r0 = 0; r0 < rows - 1; due() && await rest(), r0 += RC) {
                     const r1 = Math.min(rows - 1, r0 + RC), mid = (r0 + r1) >> 1;
                     const hi = ribbon(r0, r1, 1), lo = ribbon(r0, r1, 4);
@@ -5530,11 +5639,13 @@
                             const bit = sd < 0 ? 1 : 2; if(!(R.rail[i] & R.rail[i + 1] & bit)) { i++; continue; }
                             let e = i; while(e < r1 && R.rail[e] & R.rail[e + 1] & bit) e++;   // tronçon continu [i, e]
                             const s0 = i, s1 = e, base = bp.length / 3;
+                            const goA = s0 === r0 && s0 > 0 && R.rail[s0 - 1] & bit, goB = s1 === r1 && s1 < rows - 1 && R.rail[s1 + 1] & bit;   // la glissière continue sur le tronçon voisin : pas d'extrémité enterrée
+                            const ramp = (j) => Math.min(1, goA ? 1 : (j - s0) / 2.5, goB ? 1 : (s1 - j) / 2.5);
                             for(let j = s0; j <= s1; j++) {
                                 const nx = -R.tz[j], nz = R.tx[j], l = sd * (hw + 1.6), ix = -nx * sd, iz = -nz * sd;   // (ix, iz) : vers la chaussée
                                 const x0 = R.px[j] + nx * l, z0 = R.pz[j] + nz * l, gy = hAt(x0, z0) + roadLift(R, j, l) * 0.85 + 0.03;
-                                const f = Math.min(1, (j - s0) / 2.5, (s1 - j) / 2.5);   // extrémités enterrées en pente
-                                for(let k = 0; k < WB.length; k++) {
+                                const f = ramp(j);   // extrémités enterrées en pente
+                                for(const WB of RF.profs) for(let k = 0; k < WB.length; k++) {
                                     const d = WB[k][0], hh = WB[k][1] * (0.12 + 0.88 * f);
                                     bp.push(x0 + ix * d, gy + hh, z0 + iz * d);
                                     const pk = WB[Math.max(0, k - 1)], qk = WB[Math.min(WB.length - 1, k + 1)];
@@ -5543,14 +5654,14 @@
                                     bu.push(j * R.step / 4, k / (WB.length - 1));
                                 }
                                 if(j < s1) {
-                                    const o = base + (j - s0) * WB.length;
-                                    for(let k = 0; k < WB.length - 1; k++) { const p0 = o + k, p1 = p0 + WB.length; bi.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1); }
+                                    let o = base + (j - s0) * nP;
+                                    for(const WB of RF.profs) { for(let k = 0; k < WB.length - 1; k++) { const p0 = o + k, p1 = p0 + nP; bi.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1); } o += WB.length; }
                                     for(let h = 0; h < 2; h++) {   // un poteau tous les 2 m
                                         const t = h / 2, px = R.px[j] + (R.px[j + 1] - R.px[j]) * t, pz = R.pz[j] + (R.pz[j + 1] - R.pz[j]) * t;
-                                        const fp = Math.min(1, (j + t - s0) / 2.5, (s1 - j - t) / 2.5);
+                                        const fp = ramp(j + t); if(RF === RAILS.bois && h) continue;
                                         if(fp < 0.5) continue;
                                         const lp = sd * (hw + 1.6 + 0.24), qx = px + nx * lp, qz = pz + nz * lp;
-                                        posts.push(qx, hAt(qx, qz) + roadLift(R, j, lp) * 0.85 - 0.03, qz, Math.atan2(ix, iz), (j * 2 + h) % 6 === 0 ? 1 : 0);
+                                        posts.push(qx, hAt(qx, qz) + roadLift(R, j, lp) * 0.85 - 0.03, qz, Math.atan2(ix, iz), (j * 2 + h) % (RF === RAILS.beton ? 8 : 6) === 0 ? 1 : 0);
                                     }
                                 }
                             }
@@ -5558,7 +5669,7 @@
                             for(let j = s0; j < s1; j += 4) {
                                 const j2 = Math.min(s1, j + 4), l = sd * (hw + 1.6);
                                 const ax = R.px[j] - R.tz[j] * l, az = R.pz[j] + R.tx[j] * l, bx = R.px[j2] - R.tz[j2] * l, bz = R.pz[j2] + R.tx[j2] * l;
-                                wall(rpL, rnL, ax, hAt(ax, az) + roadLift(R, j, l) + 0.46, az, bx, hAt(bx, bz) + roadLift(R, j2, l) + 0.46, bz, 0.3, R.tz[j] * sd, -R.tx[j] * sd);
+                                wall(rpL, rnL, ax, hAt(ax, az) + roadLift(R, j, l) + RF.lo[0], az, bx, hAt(bx, bz) + roadLift(R, j2, l) + RF.lo[0], bz, RF.lo[1], R.tz[j] * sd, -R.tx[j] * sd);
                             }
                             i = e + 1;
                         }
@@ -5567,23 +5678,23 @@
                         const bg = new THREE.BufferGeometry();
                         bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2));
                         bg.setIndex(bi);
-                        const bm = new THREE.Mesh(bg, railMat); bm.castShadow = true; bm.receiveShadow = true;   // géométrie en coordonnées monde : la sphère englobante suffit au tri hors champ
+                        const bm = new THREE.Mesh(bg, RF.mat); bm.castShadow = true; bm.receiveShadow = true;   // géométrie en coordonnées monde : la sphère englobante suffit au tri hors champ
                         hi.add(bm);
                         bg.computeBoundingSphere();
                         const bS = bg.boundingSphere.clone(); bS.radius += 2;
                         const instG = (base) => { const g = new THREE.BufferGeometry(); for(const a in base.attributes) g.setAttribute(a, base.attributes[a]); g.setIndex(base.index); g.boundingSphere = bS; return g; };   // poteaux instanciés : sphère de tout le tronçon
-                        const np = posts.length / 5, pm = new THREE.InstancedMesh(instG(postGeo), postMat, np), d = new THREE.Object3D();
+                        const np = posts.length / 5, pm = RF === RAILS.beton ? null : new THREE.InstancedMesh(instG(RF === RAILS.bois ? woodPost : postGeo), RF === RAILS.bois ? woodMat : postMat, np), d = new THREE.Object3D();
                         let nr = 0; for(let k = 0; k < np; k++) nr += posts[k * 5 + 4];
-                        const rm = nr ? new THREE.InstancedMesh(instG(reflGeo), reflMat, nr) : null; let ri = 0;
+                        const rm = nr ? new THREE.InstancedMesh(instG(RF === RAILS.beton ? reflTop : reflGeo), reflMat, nr) : null; let ri = 0;
                         for(let k = 0; k < np; k++) {
                             d.position.set(posts[k * 5], posts[k * 5 + 1], posts[k * 5 + 2]); d.rotation.set(0, posts[k * 5 + 3], 0); d.updateMatrix();
-                            pm.setMatrixAt(k, d.matrix);
+                            if(pm) pm.setMatrixAt(k, d.matrix);
                             if(rm && posts[k * 5 + 4]) rm.setMatrixAt(ri++, d.matrix);
                         }
-                        pm.castShadow = true; pm.frustumCulled = true; hi.add(pm);   // (un InstancedMesh r128 n'est pas trié hors champ par défaut)
+                        if(pm) { pm.castShadow = true; pm.frustumCulled = true; hi.add(pm); }   // (un InstancedMesh r128 n'est pas trié hors champ par défaut)
                         if(rm) { rm.frustumCulled = true; hi.add(rm); }
                         const lg = new THREE.BufferGeometry();
-                        lg.setAttribute('position', new THREE.Float32BufferAttribute(rpL, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(rnL, 3));
+                        lg.setAttribute('position', new THREE.Float32BufferAttribute(rpL, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(rnL, 3)); { const c = lin(RF.lo[2]), a = new Float32Array(rpL.length); for(let k = 0; k < a.length; k += 3) { a[k] = c.r; a[k + 1] = c.g; a[k + 2] = c.b; } lg.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
                         const lm = new THREE.Mesh(lg, railLoMat); lo.add(lm);
                     }
                 }
@@ -5639,9 +5750,9 @@
                 l2.customProgramCacheKey = l4.customProgramCacheKey = () => 'roadLines'; pM.customProgramCacheKey = () => 'roadNode';
                 const cells = new Map();
                 const mesh = (nd, mat) => {
-                    const pos = [], nor = [], uv = [], aR = [], aT = [], idx = [];
-                    return { idx, n: () => pos.length / 3, v(x, z, y, u, w, R4, T4) { const o = [0, 0, 0]; nrm(x, z, o, 0, 2); pos.push(x, y, z); nor.push(o[0], o[1], o[2]); uv.push(u, w); aR.push(...R4); aT.push(...T4); return pos.length / 3 - 1; },
-                        end() { const g = new THREE.BufferGeometry(); [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aR', aR, 4], ['aT', aT, 4]].forEach(([k, a, n]) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n))); g.setIndex(idx);
+                    const pos = [], nor = [], uv = [], aR = [], aT = [], aS = [], idx = [], zw = zoneW(nd.x, nd.z), zd = zw[2], zm = zw[1], ub = nd.fil.length && nd.fil.every(F => F.urb) ? 1 : 0;
+                    return { idx, n: () => pos.length / 3, v(x, z, y, u, w, R4, T4) { const o = [0, 0, 0]; nrm(x, z, o, 0, 2); pos.push(x, y, z); nor.push(o[0], o[1], o[2]); uv.push(u, w); aR.push(...R4); aT.push(...T4); aS.push(zd, zm, ub, 0.5); return pos.length / 3 - 1; },
+                        end() { const g = new THREE.BufferGeometry(); [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aR', aR, 4], ['aT', aT, 4], ['aS', aS, 4]].forEach(([k, a, n]) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n))); g.setIndex(idx);
                             const key = Math.floor(nd.x / 2600) + ':' + Math.floor(nd.z / 2600) + ':' + mat.uuid; let c = cells.get(key); if(!c) cells.set(key, c = { mat, gs: [] }); c.gs.push(g); } };
                 };
                 // triangle toujours tourné vers le haut
@@ -6909,18 +7020,35 @@
 
             await stage(7);
             // --- Trottoirs (bordure de 14 cm) le long des rues de ville, interrompus aux carrefours ---
-            const swTex = makeTex(256, 256, (g, w, h) => {   // dalles de 50 cm
-                g.fillStyle = '#a7a39b'; g.fillRect(0, 0, w, h);
-                for(let i = 0; i < 5000; i++) { const v = 130 + Math.random() * 70 | 0; g.fillStyle = 'rgba(' + v + ',' + (v - 2) + ',' + (v - 7) + ',0.3)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-                g.fillStyle = 'rgba(70,66,60,0.55)'; for(let x = 0; x < w; x += 64) { g.fillRect(x, 0, 2, h); g.fillRect(0, x, w, 2); }
+            const swTex = makeTex(512, 512, (g, w, h) => {   // 4 m de dalles de 50 cm : chaque dalle a sa teinte, joints sales, taches, réparations
+                for(let y = 0; y < 8; y++) for(let x = 0; x < 8; x++) { const v = 158 + Math.random() * 26 | 0, q = Math.random() * 8 | 0; g.fillStyle = 'rgb(' + v + ',' + (v - 3) + ',' + (v - 9 - q) + ')'; g.fillRect(x * 64, y * 64, 64, 64); }
+                for(let i = 0; i < 16000; i++) { const v = 105 + Math.random() * 105 | 0; g.fillStyle = 'rgba(' + v + ',' + (v - 2) + ',' + (v - 7) + ',0.3)'; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+                for(let i = 0; i < 26; i++) { const r = 8 + Math.random() * 46; g.fillStyle = 'rgba(84,76,64,' + (0.03 + Math.random() * 0.07) + ')'; wrapDo(w, h, Math.random() * w, Math.random() * h, r * 1.6, (px, py) => { g.beginPath(); g.ellipse(px, py, r, r * 1.5, 0, 0, 7); g.fill(); }); }
+                for(let i = 0; i < 70; i++) { g.fillStyle = 'rgba(52,48,44,0.45)'; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 2.2, 0, 7); g.fill(); }
+                for(let x = 0; x < w; x += 64) { g.fillStyle = 'rgba(66,60,52,0.6)'; g.fillRect(x, 0, 2, h); g.fillRect(0, x, w, 2); g.fillStyle = 'rgba(226,222,212,0.25)'; g.fillRect(x + 2, 0, 1, h); g.fillRect(0, x + 2, w, 1); }
+                for(let i = 0; i < 5; i++) { let x = Math.random() * w, y = Math.random() * h; g.strokeStyle = 'rgba(50,45,40,0.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); for(let k = 0; k < 6; k++) g.lineTo(x += (Math.random() - 0.5) * 34, y += (Math.random() - 0.5) * 34); g.stroke(); }
+            }, 0, 0, true);
+            const curbTex = makeTex(256, 64, (g, w, h) => {   // bordure de granit : blocs d'un mètre, arête usée, traces de pneus
+                g.fillStyle = '#b9b7b1'; g.fillRect(0, 0, w, h);
+                for(let i = 0; i < 5200; i++) { const v = Math.random() < 0.3 ? 70 + Math.random() * 40 | 0 : 170 + Math.random() * 70 | 0; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 3) + ',0.4)'; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+                for(let i = 0; i < 6; i++) { g.fillStyle = 'rgba(30,29,28,0.22)'; g.fillRect(Math.random() * w, h * 0.55 + Math.random() * h * 0.3, 20 + Math.random() * 60, 2 + Math.random() * 3); }
+                const gr = g.createLinearGradient(0, h * 0.6, 0, h); gr.addColorStop(0, 'rgba(52,46,38,0)'); gr.addColorStop(1, 'rgba(52,46,38,0.55)'); g.fillStyle = gr; g.fillRect(0, h * 0.6, w, h * 0.4);
+                for(let x = 0; x < w; x += 128) { g.fillStyle = 'rgba(40,37,33,0.8)'; g.fillRect(x, 0, 2.5, h); }
             }, 0, 0, true);
             swTex.anisotropy = maxAniso;
             const swMat = new THREE.MeshStandardMaterial({ map: swTex, color: lin(0xc4bfb5), roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
-            const curbMat = new THREE.MeshStandardMaterial({ color: lin(0xc9c5bc), roughness: 0.7, side: THREE.DoubleSide });
+            const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, color: lin(0xd8d5cd), roughness: 0.7, side: THREE.DoubleSide });
+            // Profil de bordure : face verticale, arête abattue, dessus de granit de 18 cm (à 1 cm sous les dalles), puis flanc arrière
+            const curbAt = (at, w0, wd, yT, foot, u, cp, cu) => {
+                const a = at(w0 + 0.15), b = at(w0 + 0.19), c = at(w0 + 0.345), e = at(w0 + wd), y0 = foot(a[0], a[1]);
+                [[a, y0, 1], [a, yT - 0.035, 0.45], [a, yT - 0.035, 0.45], [b, yT, 0.3], [b, yT, 0.3], [c, yT + 0.002, 0]].forEach(([p, y, v]) => { cp.push(p[0], y, p[1]); cu.push(u, 1 - v); });
+                cp.push(e[0], yT, e[1], e[0], hAt(e[0], e[1]) - 0.3, e[1]); cu.push(u, 1, u, 0);
+            };
+            const curbIdx = (ci, c) => { for(const k of [0, 2, 4, 6]) ci.push(c + k, c + k + 8, c + k + 1, c + k + 1, c + k + 8, c + k + 9); };
             await eachS(roads, R => {
                 if(!R.urb) return;
                 R.sw = new Uint8Array(R.n + 1);
-                const tp = [], tu = [], ti = [], cp = [], ci = [];
+                const tp = [], tu = [], ti = [], cp = [], cu = [], ci = [];
                 [-1, 1].forEach(sd => {
                     let run = -1;
                     for(let i = 0; i <= (R.closed ? R.n : R.n - 1); i++) {
@@ -6932,14 +7060,12 @@
                             const kp = (i - 1) % R.n, b0 = tp.length / 3, c0 = cp.length / 3;
                             [kp, k].forEach(q => {
                                 const qx = -R.tz[q], qz = R.tx[q], yT = hAt(R.px[q], R.pz[q]) + LIFT + 0.14 + rZo(R) * 0.004 + (R.up ? R.up[q] : 0);
-                                [R.hw + 0.15, R.hw + 4.6].forEach((d, c) => {
-                                    const x = R.px[q] + qx * sd * d, z = R.pz[q] + qz * sd * d;
-                                    tp.push(x, yT, z); tu.push(c * 1.6, q * R.step / 2);
-                                    cp.push(x, yT, z, x, c === 0 ? hAt(x, z) + roadLift(R, q, sd * d) - 0.02 : hAt(x, z) - 0.3, z);
-                                });
+                                const uS = (i - 1 + (q === kp ? 0 : 1)) * R.step;
+                                [R.hw + 0.34, R.hw + 4.6].forEach((d, c) => { const x = R.px[q] + qx * sd * d, z = R.pz[q] + qz * sd * d; tp.push(x, yT, z); tu.push(c * 1.065, uS / 4); });
+                                curbAt((d) => [R.px[q] + qx * sd * d, R.pz[q] + qz * sd * d], R.hw, 4.6, yT, (x, z) => hAt(x, z) + roadLift(R, q, sd * (R.hw + 0.15)) - 0.02, uS / 2, cp, cu);
                             });
                             ti.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2);
-                            ci.push(c0, c0 + 1, c0 + 4, c0 + 1, c0 + 5, c0 + 4, c0 + 2, c0 + 3, c0 + 6, c0 + 3, c0 + 7, c0 + 6);
+                            curbIdx(ci, c0);
                         }
                         run = ok ? i : -1;
                     }
@@ -6947,7 +7073,7 @@
                 if(ti.length) {
                     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2)); g.setIndex(ti); g.computeVertexNormals();
                     const m = new THREE.Mesh(g, swMat); m.receiveShadow = true; scene.add(m);
-                    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); g2.setIndex(ci); g2.computeVertexNormals();
+                    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); g2.setIndex(ci); g2.computeVertexNormals();
                     scene.add(new THREE.Mesh(g2, curbMat));
                 }
             });
@@ -6955,21 +7081,22 @@
             await stage(7, 'coins');
             // Trottoirs des coins de rue : ils suivent l'arrondi du carrefour
             {
-                const tp = [], tu = [], ti = [], cp = [], ci = [];
+                const tp = [], tu = [], ti = [], cp = [], cu = [], ci = [];
                 NODES.forEach(N => N.fil.forEach(F => {
                     if(!F.urb) return;
                     const M = F.pts.length - 1;
                     F.pts.forEach((p, q) => {
                         const e = q === 0 ? F.A : q === M ? F.B : null, wd = p.k > 0.01 && e === null ? Math.min(4.6, 0.9 / p.k) : 4.6;
                         const yT = (e ? hAt(e.x, e.z) + rZo(e.R) * 0.004 : hAt(p.x, p.z) + 0.016) + LIFT + 0.14;
-                        [0.15, wd].forEach((d, c) => { const x = p.x + p.nx * d, z = p.z + p.nz * d; tp.push(x, yT, z); tu.push(c * 1.6, p.s / 2); cp.push(x, yT, z, x, c === 0 ? hAt(x, z) + LIFT - 0.02 : hAt(x, z) - 0.3, z); });
-                        if(q) { const b = tp.length / 3 - 4, c = cp.length / 3 - 8; ti.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); ci.push(c, c + 1, c + 4, c + 1, c + 5, c + 4, c + 2, c + 3, c + 6, c + 3, c + 7, c + 6); }
+                        [0.34, wd].forEach((d, c) => { const x = p.x + p.nx * d, z = p.z + p.nz * d; tp.push(x, yT, z); tu.push(c * wd / 4.32, p.s / 4); });
+                        curbAt((d) => [p.x + p.nx * d, p.z + p.nz * d], 0, wd, yT, (x, z) => hAt(x, z) + LIFT - 0.02, p.s / 2, cp, cu);
+                        if(q) { const b = tp.length / 3 - 4, c = cp.length / 3 - 16; ti.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); curbIdx(ci, c); }
                     });
                 }));
                 if(ti.length) {
                     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2)); g.setIndex(ti); g.computeVertexNormals();
                     const m = new THREE.Mesh(g, swMat); m.receiveShadow = true; scene.add(m);
-                    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); g2.setIndex(ci); g2.computeVertexNormals(); scene.add(new THREE.Mesh(g2, curbMat));
+                    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); g2.setIndex(ci); g2.computeVertexNormals(); scene.add(new THREE.Mesh(g2, curbMat));
                 }
             }
 
