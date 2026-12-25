@@ -92,7 +92,7 @@ Reprends le son du moteur (`startAudio`, `updateAudio`, `playStarter`).
 - Pluie, neige et brouillard qui changent aussi la route et l'adhérence.
 - Effets d'image discrets : le flou de vitesse ne doit pas gêner la lecture de la route.
 
-## Étape 10 : fluidité
+## Étape 10 : fluidité (faite)
 
 - Objectif : 60 images par seconde sur un ordinateur portable ordinaire, 30 au minimum sur un ordinateur modeste.
 - Aucun à-coup quand le décor se charge, même à 300 km/h : étale le travail sur plusieurs images.

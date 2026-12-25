@@ -25,6 +25,10 @@
         #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 12; }
         #fade { position: fixed; inset: 0; z-index: 300; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.6s ease; display: grid; place-items: center; color: #ececea; font: 600 clamp(20px, 3.4vh, 34px)/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
         #fade.on { opacity: 1; }
+        #fade .ld { width: min(560px, 74vw); }
+        #fade .ld-t { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.7em; font-size: 0.8em; }
+        #fade .ld-b { height: 5px; background: rgba(255,255,255,0.16); overflow: hidden; }
+        #fade .ld-b i { display: block; height: 100%; background: #f2a93b; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.25s linear; }
         #ui-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; display: none; --u: clamp(6.5px, 1.39vh, 17px); font-size: var(--u);
             font-family: 'Barlow Condensed', 'Arial Narrow', 'Segoe UI', sans-serif; color: #f4f4f0; text-shadow: 0 1px 3px rgba(0,0,0,0.75); }
         #ui-layer.active, #vignette.active { display: block; }
@@ -1141,6 +1145,7 @@
         function animatePreview() {
             if(document.getElementById('lobby').style.display === 'none') return;
             requestAnimationFrame(animatePreview);
+            if(window.worldLoading) return;   // derrière l'écran de chargement : rien à dessiner
             const now = Date.now(), dt = Math.min(0.05, (now - pPrev) / 1000);
             pPrev = now;
             if(!dragging && spinOn) pT += dt;   // la voiture ne se balance qu'à l'accueil du garage
@@ -1212,23 +1217,23 @@
             list.forEach(g => g.dispose());
             return out;
         }
-        // Décor fixe : les maillages simples de même matière (trottoirs, bordures, immeubles, parvis, lacs…) sont fusionnés par carré de 1 km
-        function mergeStatic(before) {
+        // Décor fixe : les maillages simples de même matière (trottoirs, bordures, immeubles, parvis, lacs…) sont fusionnés par carré de 2 km
+        async function mergeStatic(before) {
             const skip = new Set();
             terrChunks.forEach(c => c.ms.forEach(m => m && skip.add(m))); terrGroups.forEach(G => skip.add(G.m));
-            roadChunks.forEach(c => { c.his.forEach(h => skip.add(h)); skip.add(c.lo); });
+            roadChunks.forEach(c => { c.his.forEach(h => skip.add(h)); skip.add(c.lo); }); roadFar.forEach(F => skip.add(F.m));
             const groups = new Map();
             scene.children.forEach(o => {
                 if(before.has(o) || skip.has(o) || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length || !o.visible || o.userData.dyn || Array.isArray(o.material)) return;
-                const g = o.geometry; if(!g.attributes.position || g.morphAttributes.position) return;
+                const g = o.geometry; if(!g.attributes.position || g.morphAttributes.position || g.isInstancedBufferGeometry) return;   // les câbles sont des rubans répétés : à ne pas fusionner
                 o.updateMatrixWorld(true);
                 if(!g.boundingSphere) g.computeBoundingSphere();
                 const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
-                const key = [o.material.uuid, Math.floor(c.x / 1024), Math.floor(c.z / 1024), o.castShadow, o.receiveShadow, o.frustumCulled, o.renderOrder, !!g.index, Object.keys(g.attributes).sort().join()].join('|');
+                const key = [o.material.uuid, Math.floor(c.x / 2048), Math.floor(c.z / 2048), o.castShadow, o.receiveShadow, o.frustumCulled, o.renderOrder, !!g.index, Object.keys(g.attributes).sort().join()].join('|');
                 let L = groups.get(key); if(!L) groups.set(key, L = []); L.push(o);
             });
             let n0 = 0, n1 = 0;
-            groups.forEach(L => {
+            await eachS(groups.values(), L => {
                 if(L.length < 2) return;
                 const names = Object.keys(L[0].geometry.attributes);
                 const geos = L.map(o => { const g = new THREE.BufferGeometry(); names.forEach(a => g.setAttribute(a, o.geometry.attributes[a].clone())); if(o.geometry.index) g.setIndex(o.geometry.index.clone()); g.applyMatrix4(o.matrixWorld); return g; });
@@ -1335,9 +1340,16 @@
         const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 34000);
         camera.position.set(0, 6, 14);
         const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });   // l'antialiasing est fait dans la cible de rendu multiéchantillonnée (FX.rt) : inutile en double sur le canvas
-        const PR_MAX = Math.min(window.devicePixelRatio || 1, 1.75);
+        // Qualité graphique : 1 basse, 2 moyenne, 3 élevée. pr : finesse maximale, lo : baisse maximale de la résolution dynamique, msaa : lissage des bords,
+        // sh / shR : ombres (points, demi-largeur en m), fx et grass : plafonds des réglages du joueur, tree : ombre des arbres à mi-distance, far : portée du mobilier et du trafic
+        const QLV = [null,
+            { pr: 1, lo: 0.5, msaa: 0, sh: 1024, shR: 50, fx: 1, grass: 0, tree: 0, far: 0.6 },
+            { pr: 1.25, lo: 0.6, msaa: 2, sh: 2048, shR: 85, fx: 2, grass: 1, tree: 0, far: 0.8 },
+            { pr: 1.75, lo: 0.6, msaa: 4, sh: 2048, shR: 85, fx: 2, grass: 2, tree: 1, far: 1 }];
+        const GFX = { lv: 3, q: QLV[3], auto: true, low: 0, high: 0, top: 3 };
+        let PR_MAX = Math.min(window.devicePixelRatio || 1, GFX.q.pr);
         renderer.setPixelRatio(PR_MAX);
-        // Résolution dynamique : si les images arrivent trop lentement, le rendu se fait un peu moins fin (jusqu'à 55 %), puis remonte
+        // Résolution dynamique : si les images arrivent trop lentement, le rendu se fait un peu moins fin (jusqu'à 50 ou 60 % selon la qualité), puis remonte
         const DYN = { scale: 1, acc: 0, n: 0, t: 0, ceil: 1, lastUp: 0 };
         function dynRes(dt) {
             if(dt > 0.1) return;   // onglet en arrière-plan, chargement : ignoré
@@ -1345,9 +1357,16 @@
             if(DYN.t < 1.5) return;
             const avg = DYN.acc / DYN.n, now = performance.now();
             DYN.acc = 0; DYN.n = 0; DYN.t = 0;
-            let sc = DYN.scale;
-            if(avg > 0.0205 && sc > 0.55) { if(now - DYN.lastUp < 4000) DYN.ceil = sc - 0.05; sc = Math.max(0.55, sc * 0.88); }   // sous 49 images/s
+            let sc = DYN.scale; const lo = GFX.q.lo;
+            if(avg > 0.0205 && sc > lo) { if(now - DYN.lastUp < 4000) DYN.ceil = sc - 0.05; sc = Math.max(lo, sc * 0.88); }   // sous 49 images/s
             else if(avg < 0.0175 && sc < DYN.ceil) { sc = Math.min(DYN.ceil, sc * 1.08); DYN.lastUp = now; }                        // au-dessus de 57 images/s
+            // Qualité automatique : un cran plus bas si même la résolution réduite ne suffit pas (4,5 s de suite), un cran plus haut après une minute fluide
+            if(GFX.auto) {
+                GFX.low = avg > 0.0205 && sc < 0.72 ? GFX.low + 1 : 0;
+                GFX.high = avg < 0.0175 && sc >= 0.99 ? GFX.high + 1 : 0;
+                if(GFX.low >= 3 && GFX.lv > 1) { GFX.top = GFX.lv - 1; gfxSet(GFX.lv - 1); return; }
+                if(GFX.high >= 40 && GFX.lv < GFX.top) { gfxSet(GFX.lv + 1); return; }
+            }
             if(Math.abs(sc - DYN.scale) > 0.01) { DYN.scale = sc; renderer.setPixelRatio(Math.max(0.5, PR_MAX * sc)); renderer.setSize(window.innerWidth, window.innerHeight); }
         }
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1418,11 +1437,12 @@
                 }` });
         function fxTargets() {
             const W = Math.max(1, Math.floor(renderer.domElement.width)), H = Math.max(1, Math.floor(renderer.domElement.height));
-            if(FX.rt && FX.rt.width === W && FX.rt.height === H) return;
+            if(FX.rt && FX.rt.width === W && FX.rt.height === H && FX.ms === GFX.q.msaa) return;
+            FX.ms = GFX.q.msaa;
             [FX.rt, ...FX.b].forEach(t => t && t.dispose());
             const opt = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, encoding: THREE.sRGBEncoding };
-            FX.rt = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(W, H, opt) : new THREE.WebGLRenderTarget(W, H, opt);
-            if(FX.rt.samples !== undefined) FX.rt.samples = 4;
+            FX.rt = FX.ms && renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(W, H, opt) : new THREE.WebGLRenderTarget(W, H, opt);
+            if(FX.rt.samples !== undefined) FX.rt.samples = FX.ms;
             FX.b = [];   // [clair 1/2, puis paires (a, b) à 1/4, 1/8, 1/16]
             const lo = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false };
             FX.b.push(new THREE.WebGLRenderTarget(Math.ceil(W / 2), Math.ceil(H / 2), lo));
@@ -1434,7 +1454,8 @@
         // Rendu d'une image : directement à l'écran si les effets sont désactivés
         function renderFrame(sc, cam, calm) {
             fxTargets();
-            if(!SET.fx) {   // sans effets : rendu antialiasé dans FX.rt, puis simple copie à l'écran
+            const fxl = Math.min(SET.fx, GFX.q.fx);
+            if(!fxl) {   // sans effets : rendu antialiasé dans FX.rt, puis simple copie à l'écran
                 renderer.setRenderTarget(FX.rt); renderer.render(sc, cam);
                 const tm0 = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
                 fxCopy.uniforms.tSrc.value = FX.rt.texture; fxPass(fxCopy, null);
@@ -1452,7 +1473,7 @@
             }
             const U = fxFinal.uniforms;
             U.tSrc.value = FX.rt.texture; U.tB1.value = FX.b[2].texture; U.tB2.value = FX.b[4].texture; U.tB3.value = FX.b[6].texture;
-            U.uFull.value = SET.fx === 2 && !calm ? 1 : 0; U.uSpeed.value = calm ? 0 : FX.speed; U.uNitro.value = calm ? 0 : FX.nitro;
+            U.uFull.value = fxl === 2 && !calm ? 1 : 0; U.uSpeed.value = calm ? 0 : FX.speed; U.uNitro.value = calm ? 0 : FX.nitro;
             U.uAsp.value = FX.rt.width / FX.rt.height; U.uTime.value = performance.now() / 1000;
             renderer.toneMapping = THREE.NoToneMapping;
             fxPass(fxFinal, null);
@@ -1713,7 +1734,7 @@
         const pick = (a) => a[Math.floor(Math.random() * a.length)];
         const hex6 = (c) => '#' + c.toString(16).padStart(6, '0');
         // Réglages du joueur (page « Réglages » du garage)
-        const SET_DEF = { steer: 5, stick: 1, rumble: 1, cam: 0, vol: 8, eng: 8, sfx: 8, mus: 5, grass: 2, mini: 0, tod: 0, wx: 0, fx: 2 };
+        const SET_DEF = { steer: 5, stick: 1, rumble: 1, cam: 0, vol: 8, eng: 8, sfx: 8, mus: 5, grass: 2, mini: 0, tod: 0, wx: 0, fx: 2, q: 0 };
         const SET = Object.assign({}, SET_DEF, loadJSON('nfsSettings', {}));
         const SET_ROWS = [
             { k: 'steer', label: 'Sensibilité de la direction', min: 1, max: 10, desc: 'Force du braquage, au clavier comme à la manette. 5 = réglage d’origine.' },
@@ -1724,6 +1745,7 @@
             { k: 'eng', label: 'Volume du moteur', min: 0, max: 10, desc: 'Moteur, échappement, turbo et démarreur.' },
             { k: 'sfx', label: 'Volume des effets', min: 0, max: 10, desc: 'Pneus, vent, pluie, sol, nitro, chocs et sirènes.' },
             { k: 'mus', label: 'Volume de la musique', min: 0, max: 10, desc: 'Morceau électronique composé pour le jeu ; il s’anime avec la vitesse et les poursuites. 0 = pas de musique.' },
+            { k: 'q', label: 'Qualité graphique', opts: ['Automatique', 'Basse', 'Moyenne', 'Élevée'], desc: 'Automatique : le jeu mesure la fluidité et s’adapte à ton ordinateur. Basse : ombres et finesse réduites, sans herbe 3D.' },
             { k: 'grass', label: 'Herbe en volume', opts: ['Désactivée', 'Légère', 'Dense'], desc: 'Touffes d’herbe 3D autour de la voiture. Désactivée = plus fluide.' },
             { k: 'mini', label: 'Mini-carte', opts: ['Suit la voiture', 'Nord en haut'], desc: 'Sens d’affichage de la mini-carte.' },
             { k: 'tod', label: 'Heure', opts: ['Jour et nuit', 'Toujours le jour', 'Toujours la nuit', 'Toujours l’aube', 'Toujours le couchant'], desc: 'Jour et nuit : le soleil puis la lune traversent le ciel (cycle de 14 minutes).' },
@@ -1731,6 +1753,30 @@
             { k: 'wx', label: 'Météo', opts: ['Variable', 'Toujours sec', 'Pluie', 'Brouillard'], desc: 'Pluie : adhérence − 20 %, neige en montagne : − 28 %. Brouillard : vue réduite, route humide.' },
             { k: 'reset', label: 'Rétablir les réglages d’origine', action: true, desc: 'Remet toutes les valeurs ci-dessus par défaut.' }
         ];
+
+        // Applique un niveau de qualité (en jeu comme au garage)
+        function gfxSet(lv) {
+            const q = GFX.q = QLV[GFX.lv = lv];
+            PR_MAX = Math.min(window.devicePixelRatio || 1, q.pr);
+            Object.assign(DYN, { scale: 1, ceil: 1, acc: 0, n: 0, t: 0, lastUp: 0 }); GFX.low = GFX.high = 0;
+            renderer.setPixelRatio(PR_MAX); renderer.setSize(window.innerWidth, window.innerHeight);
+            const S = sunLight.shadow, c = S.camera;
+            if(S.mapSize.x !== q.sh) { S.mapSize.set(q.sh, q.sh); if(S.map) { S.map.dispose(); S.map = null; } }
+            c.left = c.bottom = -q.shR; c.right = c.top = q.shR; c.updateProjectionMatrix();
+            if(GFX.auto) store('nfsGfx', String(lv));
+        }
+        // Premier niveau en mode automatique : celui de la dernière partie, sinon d'après la carte graphique
+        function gfxInit() {
+            GFX.auto = !SET.q;
+            if(SET.q) { gfxSet(SET.q); return; }
+            let lv = 0; try { lv = +localStorage.getItem('nfsGfx') || 0; } catch (e) {}
+            if(!(lv >= 1 && lv <= 3)) {
+                let n = ''; try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); n = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch (e) {}
+                lv = /swiftshader|llvmpipe|software|basic render/i.test(n) ? 1 : /intel|mali|adreno|powervr|radeon\(tm\) graphics|vega \d+ graphics/i.test(n) && !/arc\(tm\) [ab]\d/i.test(n) ? 2 : 3;
+            }
+            GFX.top = 3; gfxSet(lv);
+        }
+        gfxInit();
 
         const CAR_COLORS = [{n:'Gris titane',c:0x6f747c},{n:'Noir carbone',c:0x18191c},{n:'Orange solaire',c:0xf0661c},{n:'Bleu golfe',c:0x2f6bff},{n:'Argent lunaire',c:0xb9c0c9},{n:'Rouge signal',c:0xe3262e},{n:'Or des dunes',c:0xe8b33c},{n:'Vert jade',c:0x13a37a},{n:'Violet nuit',c:0x6c3cf0},{n:'Blanc perle',c:0xeeeee8}];
         // Palette élargie (les 10 couleurs d'origine restent en tête pour les réglages déjà enregistrés)
@@ -2467,7 +2513,7 @@
             $('paint-row').innerHTML = CAR_COLORS.map((o, i) => '<button type="button" class="gx-sw' + (i === paintSel ? ' sel' : '') + (o.c === carColor ? ' cur' : '') + '" data-i="' + i + '" role="option" aria-selected="' + (i === paintSel) + '" aria-label="' + o.n + '" style="--c:' + hex6(o.c) + '"></button>').join('');
             $('paint-name').textContent = CAR_COLORS[paintSel].n;
         }
-        function applySettings() { applyVolumes(); }
+        function applySettings() { applyVolumes(); if(GFX.auto ? SET.q : SET.q !== GFX.lv) gfxInit(); }
         function setVal(r) { return r.opts ? r.opts[SET[r.k]] : String(SET[r.k]); }
         function renderSettings() {
             $('set-rows').innerHTML = SET_ROWS.map((r, i) => '<div class="gx-row' + (i === setSel ? ' sel' : '') + (r.action ? ' act' : '') + '" data-i="' + i + '"><span>' + r.label + '</span>'
@@ -2964,10 +3010,13 @@
         let seed = 20240611;
         const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
         const hash2 = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+        // Valeurs du bruit aux nœuds entiers : gardées dans une table (mêmes nombres que hash2, sans recalculer le sinus)
+        const HLT = new Float64Array(1 << 20).fill(-1);
+        const hlat = (a, b) => { const i = a + 512, j = b + 512; if(i < 0 || j < 0 || i > 1023 || j > 1023) return hash2(a, b); const o = j << 10 | i, v = HLT[o]; return v >= 0 ? v : (HLT[o] = hash2(a, b)); };
         function vnoise(x, z) {
             const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi;
             const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
-            const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
+            const a = hlat(xi, zi), b = hlat(xi + 1, zi), c = hlat(xi, zi + 1), d = hlat(xi + 1, zi + 1);
             return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
         }
         const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -3147,12 +3196,27 @@
         const MC_BED = 14, MC_L = 100;   // lit plat jusqu'à 14 m de l'axe, puis raccord au relief sur 100 m
         const MC_N = 1024, MNEAR = new Uint8Array(MC_N * MC_N);   // cellules de 32 m à moins de 4 cellules d'un point de MCORR (test rapide)
         const MC_R = new Int32Array(8), MC_I = new Int32Array(8), MC_D = new Float64Array(8);   // routes proches du point étudié (numéro, échantillon, distance²)
+        // Une fois le relief figé, les deux listes de points de route passent dans des grilles directes : plus de recherche par clé
+        let MGRID = null, CGRID = null;
+        function gridOf(M, reach) {
+            const id = new Int32Array(MC_N * MC_N), near = new Uint8Array(MC_N * MC_N), L = [null];
+            M.forEach((a, k) => {
+                const cz = ((k + 2048) % 4096 + 4096) % 4096 - 2048, gi = (k - cz) / 4096 + MC_N / 2, gj = cz + MC_N / 2;
+                if(gi < 0 || gj < 0 || gi >= MC_N || gj >= MC_N) return;
+                id[gj * MC_N + gi] = L.length; L.push(new Float64Array(a));
+                for(let q = Math.max(0, gj - reach); q <= Math.min(MC_N - 1, gj + reach); q++) for(let p = Math.max(0, gi - reach); p <= Math.min(MC_N - 1, gi + reach); p++) near[q * MC_N + p] = 1;
+            });
+            return { id, near, L };
+        }
         function mcorrAt(x, z, h) {
             const cx = Math.floor(x / 32), cz = Math.floor(z / 32), rr = MC_BED + MC_L, rr2 = rr * rr, gi = cx + MC_N / 2, gj = cz + MC_N / 2;
             if(gi < 0 || gj < 0 || gi >= MC_N || gj >= MC_N || !MNEAR[gj * MC_N + gi]) return h;
+            const MG = MGRID && gi > 4 && gj > 4 && gi < MC_N - 5 && gj < MC_N - 5 ? MGRID : null;
             let d0 = 1e18, sw = 0, sy = 0, nr = 0;
             for(let a = -4; a <= 4; a++) for(let b = -4; b <= 4; b++) {
-                const L = MCORR.get((cx + a) * 4096 + cz + b);
+                const ex = a > 0 ? (cx + a) * 32 - x : a < 0 ? x - (cx + a + 1) * 32 : 0, ez = b > 0 ? (cz + b) * 32 - z : b < 0 ? z - (cz + b + 1) * 32 : 0;
+                if(ex * ex + ez * ez > rr2) continue;   // case entièrement hors de portée
+                const L = MG ? MG.L[MG.id[(gj + b) * MC_N + gi + a]] : MCORR.get((cx + a) * 4096 + cz + b);
                 if(!L) continue;
                 for(let k = 0; k < L.length; k += 5) {
                     const dx = x - L[k], dz = z - L[k + 1], d2 = dx * dx + dz * dz;
@@ -3496,9 +3560,11 @@
         // CORR (déclaré avec les villes) : cellules de 32 m → [x, z, hauteur, demi-largeur]…
         function corrAt(x, z, h) {
             const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
+            const gi = cx + MC_N / 2, gj = cz + MC_N / 2, CG = CGRID && gi > 2 && gj > 2 && gi < MC_N - 3 && gj < MC_N - 3 ? CGRID : null;
+            if(CG && !CG.near[gj * MC_N + gi]) return h;
             let best = 1e18, sw = 0, sy = 0, sh = 0;
             for(let a = -2; a <= 2; a++) for(let b = -2; b <= 2; b++) {
-                const L = CORR.get((cx + a) * 4096 + cz + b);
+                const L = CG ? CG.L[CG.id[(gj + b) * MC_N + gi + a]] : CORR.get((cx + a) * 4096 + cz + b);
                 if(!L) continue;
                 for(let k = 0; k < L.length; k += 4) {   // moyenne des points voisins (poids en cloche, 5 m) : hauteur continue, sans marche entre deux points
                     const dx = x - L[k], dz = z - L[k + 1], d2 = dx * dx + dz * dz;
@@ -3916,6 +3982,7 @@
             return max;
         }
         // Chargement du modèle : fusion des quelque 2 800 morceaux par matière, puis relevé du sol et des murs (grille de 2 m)
+        let villeOk; const villeReady = new Promise(ok => { villeOk = ok; setTimeout(ok, 25000); });   // le monde se construit une fois la ville 3D lue (elle fixe la hauteur de ses rues)
         if(modelCity && THREE.GLTFLoader) newGLTFLoader().load('ville.glb', (gltf) => {
             const C = modelCity, root = gltf.scene, SC = 100;   // le modèle est en hectomètres
             root.updateMatrixWorld(true);
@@ -4012,8 +4079,9 @@
             // Immeubles du centre : mêmes façades que ceux du modèle (photos d'immeubles d'habitation et de bureaux en verre)
             C.lots = lots;
             if(C.cm) skinCenter(C);
+            villeOk();
             console.log('Ville 3D chargée : ' + lots.size + ' matières, ' + NT + ' triangles, grille ' + GW + ' × ' + GH);
-        }, undefined, (e) => console.warn('ville.glb non chargé : terrain de la ville seul', e));
+        }, undefined, (e) => { villeOk(); console.warn('ville.glb non chargé : terrain de la ville seul', e); }); else villeOk();
         // Ville 3D : les photos floues des façades, vitrines et enseignes du fichier sont remplacées par les façades nettes et les enseignes du jeu
         const VG_FAC = { 49: 'stuc', 50: 'brick', 51: 'mod', 72: 'stuc', 52: 'band', 79: 'grid', 89: 'fins', 94: 'band', 82: 'glass', 84: 'glass', 85: 'glass', 65: 'glass', Merged_materials: 'glass', 92: 'fins', 30: 'shop', 31: 'shop', 32: 'shop', 60: 'shop', 87: 'shop', 88: 'shop', 83: 'shop', 95: 'lobby', 28: 'sign', 61: 'sign', 62: 'sign', 70: 'sign', 93: 'sign', 66: 'sign', 73: 'sign' };
         const VG_TINT = { 49: [1, 0.93, 0.82], 50: [1, 1, 1], 51: [0.95, 0.97, 1], 72: [0.86, 0.95, 0.92] };
@@ -4273,7 +4341,7 @@
         const ZTW = [1, 0, 0, 0], ZTT = [1, 0, 0, 0];
         const cactusChunks = [];
         const ZONE_DESC = ['Rues, immeubles et palmiers', 'Neige, sapins givrés et cols en lacets', 'Dunes, cactus et pistes de sable', 'Forêt dense et routes ombragées'];
-        const propChunks = [], treeHash = new Map(), treeChunks = [], terrChunks = [], terrGroups = [], roadChunks = [], treeUni = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() } };
+        const propChunks = [], treeHash = new Map(), treeChunks = [], terrChunks = [], terrGroups = [], roadChunks = [], roadFar = [], treeMesh = [], treeUni = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() } };
         const roadPaths = [null, null];   // tracés des routes (rocade / autres) pour la mini-carte et la carte
         let mapImg = null, waterTex = null, updateTufts = null;
         // Image de référence (la carte dessinée), gardée en fond semi-transparent sur les cartes ; calée sur le monde comme le tracé des routes
@@ -4356,7 +4424,7 @@
         // Plan de la chaussée (carreau de W × 48 m) : enrobé, traces de roues, reprises, fissures pontées, marquage usé, accotement en gravier.
         // map : couleur + alpha (le bord extérieur de l'accotement est découpé, l'herbe du terrain passe à travers)
         // rough : R = gravier, G = rugosité
-        function roadTextures(hw, cls) {
+        async function roadTextures(hw, cls) {
             const W = 2 * hw + 7, SW = 1024, SH = 2048, ppm = SW / W, LEN = 48, ppv = SH / LEN;
             const X = (m) => (m + hw + 3.5) * ppm, Y = (m) => m * ppv, lanes = cls === 0 ? [-6.75, -2.25, 2.25, 6.75] : [-3, 3];
             const eL = pnoise1(SH, 60), eR = pnoise1(SH, 60), oL = pnoise1(SH, 40), oR = pnoise1(SH, 40);
@@ -4446,6 +4514,7 @@
                 // Bord de l'enrobé émietté : éclats sombres et gravillons sur la ligne de cassure
                 [-1, 1].forEach(sd => { for(let i = 0; i < 1500; i++) { const y = Math.random() * SH, x = X(sd * (edgeAt(sd, y) + (Math.random() - 0.3) * 0.18)), r = 1.5 + Math.random() * 4; g.fillStyle = Math.random() < 0.6 ? 'rgba(40,40,42,0.85)' : 'rgba(110,104,92,0.6)'; g.fillRect(x - r / 2, y - r / 2, r, r); } });
             });
+            await rest();
             const alpha = canvasData(SW, SH, (g) => {
                 g.fillStyle = '#fff'; g.fillRect(0, 0, SW, SH);
                 g.fillStyle = '#000';
@@ -4458,6 +4527,7 @@
                     for(let i = 0; i < 700; i++) { const y = Math.random() * SH, x = X(sd * (outAt(sd, y) - Math.pow(Math.random(), 1.8) * 1.3)), r = 2 + Math.random() * 9; wrapDo(SW, SH, x, y, r, (px, py) => { g.beginPath(); g.ellipse(px, py, r, r * (1 + Math.random() * 2), Math.random() * 3, 0, 7); g.fill(); }); }
                 });
             });
+            await rest();
             const rough = canvasData(SW, SH, (g) => {
                 g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, SW, SH);
                 g.save(); asphaltPath(g); g.clip();
@@ -4468,8 +4538,10 @@
                 puddles.forEach(([x, y, rx, ry]) => wrapDo(SW, SH, x, y, ry * 1.2, (px, py) => { g.save(); g.translate(px, py); g.scale(rx, ry); const rg = g.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, 'rgba(26,26,26,1)'); rg.addColorStop(0.55, 'rgba(40,40,40,0.9)'); rg.addColorStop(1, 'rgba(60,60,60,0)'); g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }));
                 g.restore();
             });
+            await rest();
             const gravel = canvasData(SW, SH, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, SW, SH); g.fillStyle = '#000'; asphaltPath(g); g.fill(); });
             const map = toData([chan(col, 0), chan(col, 1), chan(col, 2), chan(alpha, 0)], SW, SH, true);
+            await rest();
             const rgh = toData([chan(gravel, 0), chan(rough, 1), 0, 1], SW, SH, false);
             return { map, rough: rgh, W };
         }
@@ -4803,14 +4875,56 @@
             const C = m.instanceColor.array, q = m.count * 3; C[q] = t; C[q + 1] = t * (1.03 - 0.06 * ((L[k + 7] * 7) % 1)); C[q + 2] = t * 0.97;
             m.iS.array[m.count++] = L[k + 8];
         }
-        function buildWorld() {
+        // ====== PRÉPARATION DU MONDE ======
+        // Le travail est coupé en petites tranches : au garage il avance en arrière-plan (quelques ms par image), puis à pleine vitesse derrière la barre une fois la partie lancée.
+        const LOAD = { bg: true, bud: 7, last: 0, t: 0, k: 0, f: 0, max: 0, lab: '', log: [], long: [] };
+        // étapes : [nom affiché, part du travail en %]
+        const LOAD_ST = [['Textures du sol', 5], ['Relief', 10], ['Routes', 25], ['Carrefours', 2], ['Lignes électriques', 3], ['Planques', 2], ['Villes', 9], ['Rues', 4], ['Végétation', 14], ['Herbe et voitures', 2], ['Carte', 7], ['Assemblage', 2], ['Ciel', 5], ['Matières', 7], ['Départ', 3]];
+        const loadCh = new MessageChannel(), loadQ = []; loadCh.port1.onmessage = () => { const f = loadQ.shift(); if(f) f(); };
+        const loadPost = (f) => { loadQ.push(f); loadCh.port2.postMessage(0); };
+        const due = () => performance.now() - LOAD.t > (LOAD.bg ? LOAD.bud : 30);
+        function loadShow() {
+            let a = 0, tot = 0; LOAD_ST.forEach((e, i) => { tot += e[1]; if(i < LOAD.k) a += e[1]; else if(i === LOAD.k) a += e[1] * LOAD.f; });
+            LOAD.max = Math.max(LOAD.max, a / tot);
+            const b = $('ld-bar'); if(b) { b.style.transform = 'scaleX(' + LOAD.max.toFixed(4) + ')'; $('ld-pc').textContent = Math.floor(LOAD.max * 100) + ' %'; $('ld-lab').textContent = LOAD_ST[Math.min(LOAD.k, LOAD_ST.length - 1)][0]; }
+        }
+        // Rend la main au navigateur ; f : avancement de l'étape (0 à 1)
+        async function rest(f) {
+            if(f !== undefined) LOAD.f = f;
+            const d = performance.now() - LOAD.t; if(d > 60) LOAD.long.push([Math.round(d), LOAD.lab]);
+            if(!LOAD.bg) loadShow();
+            await new Promise(r => LOAD.bg ? requestAnimationFrame(() => loadPost(r)) : loadPost(r));
+            LOAD.t = performance.now();
+            if(LOAD.bg) { LOAD.bud = Math.min(40, Math.max(7, (LOAD.t - LOAD.last) * 0.3)); LOAD.last = LOAD.t; }   // au plus un tiers du temps de l'image
+        }
+        async function stage(k, lab) { LOAD.lab = lab || LOAD_ST[k][0]; if(k !== LOAD.k) { LOAD.log.push([LOAD_ST[LOAD.k][0], Math.round(performance.now())]); LOAD.k = k; LOAD.f = 0; } if(due()) await rest(); }
+        async function eachS(list, fn) { const a = Array.isArray(list) ? list : [...list]; for(let k = 0; k < a.length; k++) { fn(a[k], k); if(due()) await rest(k / a.length); } }
+        // Fusionne les pièces fixes d'un groupe (planque, station) par matière
+        function mergeGrp(grp) {
+            const lots = new Map();
+            grp.children.slice().forEach(o => {
+                if(!o.isMesh || o.children.length || !o.visible) return;
+                o.updateMatrix();
+                const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix), ms = Array.isArray(o.material) ? o.material : null;
+                const names = Object.keys(g.attributes).sort(), put = (mat, a, n) => {
+                    const key = [mat.uuid, o.castShadow, o.receiveShadow, o.renderOrder, names.join()].join('|'); let L = lots.get(key); if(!L) lots.set(key, L = { o, mat, gs: [] });
+                    const q = new THREE.BufferGeometry(); names.forEach(k => { const A = g.attributes[k], w = A.itemSize; q.setAttribute(k, new THREE.BufferAttribute(A.array.slice(a * w, (a + n) * w), w)); }); L.gs.push(q);
+                };
+                if(ms) o.geometry.groups.forEach(G => put(ms[G.materialIndex], G.start, G.count)); else put(o.material, 0, g.attributes.position.count);
+                grp.remove(o);
+            });
+            lots.forEach(L => { const m = new THREE.Mesh(mergeG(L.gs), L.mat); m.castShadow = L.o.castShadow; m.receiveShadow = L.o.receiveShadow; m.renderOrder = L.o.renderOrder; grp.add(m); });
+        }
+        async function buildWorld() {
+            await stage(0);
+            MGRID = gridOf(MCORR, 4); CGRID = gridOf(CORR, 2);
             hcOn = true;   // relief définitif : cache des hauteurs
             const nrm = (x, z, out, o, e) => { const gx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), gz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); out[o] = -gx / l; out[o + 1] = 1 / l; out[o + 2] = -gz / l; };
 
             // --- Textures du terrain : bruits périodiques, relief de détail, herbe, carte d'occupation du sol ---
             const NS = 512, na = tileNoise(NS), nb = tileNoise(NS), nzD = new Uint8Array(NS * NS * 4), nmD = new Uint8Array(NS * NS * 4);
             const hgtN = (x, y) => { const o = ((y + NS) % NS) * NS + (x + NS) % NS, r = 1 - Math.abs(na[o] * 2 - 1); return r * r * 0.7 + nb[o] * 0.3; };
-            for(let y = 0; y < NS; y++) for(let x = 0; x < NS; x++) {
+            for(let y = 0; y < NS; due() && await rest(), y++) for(let x = 0; x < NS; x++) {
                 const o = (y * NS + x) * 4, i = y * NS + x;
                 nzD[o] = clamp((na[i] - 0.5) * 1.7 + 0.5, 0, 1) * 255; nzD[o + 1] = clamp((nb[i] - 0.5) * 1.7 + 0.5, 0, 1) * 255; nzD[o + 2] = (1 - Math.abs(na[i] * 2 - 1)) * 255; nzD[o + 3] = 255;
                 const dx = (hgtN(x + 1, y) - hgtN(x - 1, y)) * 9, dy = (hgtN(x, y + 1) - hgtN(x, y - 1)) * 9, l = Math.hypot(dx, dy, 1);
@@ -4842,6 +4956,7 @@
                 }
                 for(let i = 0; i < 60; i++) { const x = Math.random() * w, y = Math.random() * h; g.fillStyle = Math.random() < 0.6 ? '#e8e6dc' : '#e2c23a'; wrapDo(w, h, x, y, 4, (px, py) => { g.beginPath(); g.arc(px, py, 2.4, 0, 7); g.fill(); }); }
             });
+            await stage(0, 'terre');
             // Terre (carreau de 2,4 m) : sol brun, mottes, fissures, cailloux avec ombre et reflet, brindilles et herbe sèche
             const dirtTex = makeTex(1024, 1024, (g, w, h) => {
                 g.fillStyle = '#69533e'; g.fillRect(0, 0, w, h);
@@ -4870,12 +4985,13 @@
                     wrapDo(w, h, x, y, ln, (px, py) => { g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a) * ln, py + Math.sin(a) * ln); g.stroke(); });
                 }
             });
+            await stage(0, 'moyennes');
             // Moyenne de chaque texture (couleurs mises au carré comme dans le shader) : le détail module la teinte sans la décaler
             const texAvg = (t) => { const d = t.image.getContext('2d').getImageData(0, 0, t.image.width, t.image.height).data, s = [0, 0, 0]; for(let i = 0; i < d.length; i += 4) for(let c = 0; c < 3; c++) s[c] += (d[i + c] / 255) ** 2; const n = d.length / 4; return new THREE.Vector3(s[0] / n, s[1] / n, s[2] / n); };
             const gAvg = texAvg(grassTex), dAvg = texAvg(dirtTex);
             // Carte d'occupation du sol : R = forêt, G = désert (sable), B = zone de montagne (neige partout)
             const LAND_N = 512, LAND_SPAN = 32000, landD = new Uint8Array(LAND_N * LAND_N * 4);
-            for(let j = 0; j < LAND_N; j++) for(let i = 0; i < LAND_N; i++) {
+            for(let j = 0; j < LAND_N; due() && await rest(j / LAND_N), j++) for(let i = 0; i < LAND_N; i++) {
                 const x = ((i + 0.5) / LAND_N - 0.5) * LAND_SPAN, z = ((j + 0.5) / LAND_N - 0.5) * LAND_SPAN, sd = sdfAt(x, z), W = zoneW(x, z), zM = W[1], zD = W[2], o = (j * LAND_N + i) * 4;
                 let f;
                 if(sd < -250) { const alt = hAt(x, z); f = Math.max(forestAt(x, z), sstep(60, 200, alt) * 0.9) * (1 - sstep(380, 600, alt)); }
@@ -4885,6 +5001,7 @@
             const landTex = new THREE.DataTexture(landD, LAND_N, LAND_N, THREE.RGBAFormat);
             landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
             // Abords des routes et des planques (≈ 7 m par pixel, adouci) : bande de terre battue et d'herbe rase au-delà de l'accotement
+            await stage(0, 'abords');
             const RM_N = 3584, RM_SPAN = 2 * (WEXT - 100), rmPx = RM_N / RM_SPAN;
             const rmD = chan(canvasData(RM_N, RM_N, (g) => {
                 g.fillStyle = '#000'; g.fillRect(0, 0, RM_N, RM_N);
@@ -4901,13 +5018,14 @@
             }), 0);
             { const tmp = new Float32Array(RM_N * RM_N);   // deux flous en boîte séparables
                 for(let pass = 0; pass < 2; pass++) {
-                    for(let j = 0; j < RM_N; j++) for(let i = 0; i < RM_N; i++) { const o = j * RM_N + i; tmp[o] = (rmD[o] + rmD[j * RM_N + Math.max(0, i - 1)] + rmD[j * RM_N + Math.min(RM_N - 1, i + 1)]) / 3; }
-                    for(let j = 0; j < RM_N; j++) for(let i = 0; i < RM_N; i++) { const o = j * RM_N + i; rmD[o] = (tmp[o] + tmp[Math.max(0, j - 1) * RM_N + i] + tmp[Math.min(RM_N - 1, j + 1) * RM_N + i]) / 3; }
+                    for(let j = 0; j < RM_N; due() && await rest(), j++) for(let i = 0; i < RM_N; i++) { const o = j * RM_N + i; tmp[o] = (rmD[o] + rmD[j * RM_N + Math.max(0, i - 1)] + rmD[j * RM_N + Math.min(RM_N - 1, i + 1)]) / 3; }
+                    for(let j = 0; j < RM_N; due() && await rest(), j++) for(let i = 0; i < RM_N; i++) { const o = j * RM_N + i; rmD[o] = (tmp[o] + tmp[Math.max(0, j - 1) * RM_N + i] + tmp[Math.min(RM_N - 1, j + 1) * RM_N + i]) / 3; }
                 } }
+            await stage(0, 'abords 2');
             // Deux canaux : abords des routes (luminance), sol pavé des villes (alpha)
             const rmB = new Uint8Array(RM_N * RM_N); for(let i = 0; i < RM_N * RM_N; i++) rmB[i] = rmD[i] * 255;
             const urB = new Uint8Array(RM_N * RM_N);   // sans mipmaps : le pavé ne « bave » pas au loin
-            cities.forEach(C => {
+            await rest(); await eachS(cities, C => {
                 const i0 = Math.max(0, Math.floor((C.bx0 / RM_SPAN + 0.5) * RM_N)), i1 = Math.min(RM_N - 1, Math.ceil((C.bx1 / RM_SPAN + 0.5) * RM_N));
                 const j0 = Math.max(0, Math.floor((C.bz0 / RM_SPAN + 0.5) * RM_N)), j1 = Math.min(RM_N - 1, Math.ceil((C.bz1 / RM_SPAN + 0.5) * RM_N));
                 for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++) { const x = ((i + 0.5) / RM_N - 0.5) * RM_SPAN, z = ((j + 0.5) / RM_N - 0.5) * RM_SPAN, o = j * RM_N + i; urB[o] = Math.max(urB[o], urbanAt(x, z) * 255); }
@@ -5040,13 +5158,14 @@
             };
             // Terrain proche : 784 dalles de 1 km en trois niveaux de détail (mailles de 25, 32 et 64 m) ; les deux plus fins sont calculés à la demande.
             // Les niveaux lointains sont posés un peu plus bas (ils ne recouvrent jamais la route) et chaque dalle a une jupe qui cache les raccords.
+            await stage(1);
             const NCH = 28, CS = 1024, half = NCH * CS / 2;
             // Près des routes chaque maille est redivisée en 4 × 4 : le terrain suit exactement le lit de la route et ne passe jamais par-dessus.
             // Le long d'une maille non redivisée, les points intermédiaires sont alignés sur son bord (aucune fente).
             const rMark = new Map();   // dalle de 1 km → points de route [x, z, rayon à affiner]
             { const add = (x, z, r) => { for(let a = Math.floor((x - r - 60 + half) / CS); a <= Math.floor((x + r + 60 + half) / CS); a++) for(let b = Math.floor((z - r - 60 + half) / CS); b <= Math.floor((z + r + 60 + half) / CS); b++) { const k = b * 64 + a; let L = rMark.get(k); if(!L) rMark.set(k, L = []); L.push(x, z, r); } };
               roads.forEach(R => { for(let i = 0; i < R.px.length; i += 3) add(R.px[i], R.pz[i], R.hw + 9 + (R.cut ? Math.min(45, R.cut[i] * 1.3) : 0)); }); }
-            const terrGeo = (x0, z0, n, drop, fine, warm) => {
+            const terrGen = function* (x0, z0, n, drop, fine, warm) {
                 const cs = CS / n, M = n + 2, mk = new Uint8Array(M * M), H = (x, z) => hAt(x, z) - drop;
                 const L = fine && rMark.get(Math.round((z0 + half) / CS) * 64 + Math.round((x0 + half) / CS));
                 if(L) for(let k = 0; k < L.length; k += 3) {
@@ -5060,7 +5179,7 @@
                     const x = X(a), z = Z(b), e = k * fs, gx = (H(X(a + k), z) - H(X(a - k), z)) / (2 * e), gz = (H(x, Z(b + k)) - H(x, Z(b - k))) / (2 * e), l = Math.hypot(gx, 1, gz);
                     pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l); uv.push(x / 900, z / 900); return pos.length / 3 - 1;
                 };
-                for(let i = 0; i <= n; i++) for(let j = 0; j <= n; j++) { vert(j * F, i * F, H(X(j * F), Z(i * F)), F); }
+                for(let i = 0; i <= n; i++) { for(let j = 0; j <= n; j++) vert(j * F, i * F, H(X(j * F), Z(i * F)), F); yield; }
                 const skirt = (list) => {   // jupe de 7 m sous un bord de dalle, visible des deux sens de parcours
                     const b = pos.length / 3;
                     list.forEach(p => { pos.push(pos[p * 3], pos[p * 3 + 1] - 7 - drop, pos[p * 3 + 2]); nor.push(nor[p * 3], nor[p * 3 + 1], nor[p * 3 + 2]); uv.push(uv[p * 2], uv[p * 2 + 1]); });
@@ -5090,12 +5209,16 @@
                     if(i === n - 1) skirt(side(k => 24 - k, q + 1, q));
                     if(j === 0) skirt(side(k => (4 - k) * 5, q, p));
                     if(j === n - 1) skirt(side(k => k * 5 + 4, p + 1, q + 1));
+                    if(v || j === n - 1) yield;
                 }
                 const g = new THREE.BufferGeometry();
                 g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-                g.setIndex(idx);
+                yield;
+                g.setIndex(idx); yield;
+                g.computeBoundingSphere();
                 return g;
             };
+            const terrGeo = (...a) => { const G = terrGen(...a); let q; do q = G.next(); while(!q.done); return q.value; };
             // Hauteur du sol tel qu'il est affiché de près (triangles de la dalle fine) : les arbres y sont posés, sans flotter ni s'enfoncer
             const mkOf = new Map();
             const meshY = (x, z) => {
@@ -5106,20 +5229,16 @@
                 const fu = u - i, fv = v - j, H = (a, b) => hAt(D.X((i + a) * st), D.Z((j + b) * st)), b = H(1, 0), c = H(0, 1);
                 return fu + fv <= 1 ? (() => { const a = H(0, 0); return a + (b - a) * fu + (c - a) * fv; })() : (() => { const d = H(1, 1); return d + (c - d) * (1 - fu) + (b - d) * (1 - fv); })();
             };
-            // Préparation d'une dalle fine en plusieurs images : les hauteurs sont calculées d'avance (cache), petit bout par petit bout
-            const terrWarm = function* (x0, z0, n) {
-                const { F, M, mk, X, Z } = terrGeo(x0, z0, n, 0, 1, 1);
-                for(let i = -1; i <= n + 1; i++) { for(let j = -1; j <= n + 1; j++) hAt(X(j * F), Z(i * F)); yield; }
-                for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) if(mk[(i + 1) * M + j + 1]) { for(let a = -1; a <= F + 1; a++) for(let b = -1; b <= F + 1; b++) hAt(X(j * F + b), Z(i * F + a)); yield; }
-            };
-            for(let cz = 0; cz < NCH; cz++) for(let cx = 0; cx < NCH; cx++) {
+            for(let cz = 0; cz < NCH; cz++) for(let cx = 0; cx < NCH; due() && await rest(cz / NCH * 0.4), cx++) {
                 const x0 = -half + cx * CS, z0 = -half + cz * CS;
-                const mk = (k) => { const [n, drop, fine] = [[40, 0, 1], [32, 0.6, 1], [16, 3, 0]][k], m = new THREE.Mesh(terrGeo(x0, z0, n, drop, fine), terrainMat); m.receiveShadow = k === 0; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m; };
+                // gen : calcul d'un niveau par petits morceaux (sur plusieurs images) ; mk : le même d'un seul coup
+                const gen = function* (k) { const [n, drop, fine] = [[40, 0, 1], [32, 0.6, 1], [16, 3, 0]][k], m = new THREE.Mesh(yield* terrGen(x0, z0, n, drop, fine), terrainMat); m.receiveShadow = k === 0; m.visible = false; m.matrixAutoUpdate = false; scene.add(m); return m; };
+                const mk = (k) => { const G = gen(k); let q; do q = G.next(); while(!q.done); return q.value; };
                 const ms = [null, null, mk(2)]; ms[2].visible = true;
-                terrChunks.push({ ms, mk, warm: (k) => terrWarm(x0, z0, k ? 32 : 40), cx: x0 + CS / 2, cz: z0 + CS / 2, gx: cx >> 2, gz: cz >> 2, sh: 2 });
+                terrChunks.push({ ms, mk, gen, cx: x0 + CS / 2, cz: z0 + CS / 2, gx: cx >> 2, gz: cz >> 2, sh: 2 });
             }
             // Dalles lointaines regroupées par blocs de 4 × 4 (un seul dessin par bloc quand toutes ses dalles sont au niveau le plus grossier)
-            for(let gz = 0; gz < NCH / 4; gz++) for(let gx = 0; gx < NCH / 4; gx++) {
+            for(let gz = 0; gz < NCH / 4; gz++) for(let gx = 0; gx < NCH / 4; due() && await rest(0.45), gx++) {
                 const mem = terrChunks.filter(c => c.gx === gx && c.gz === gz), pos = [], nor = [], uv = [], idx = [];
                 mem.forEach(c => { const g = c.ms[2].geometry, b = pos.length / 3; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array); g.index.array.forEach(v => idx.push(v + b)); });
                 const g = new THREE.BufferGeometry();
@@ -5132,7 +5251,7 @@
             for(let tz = 0; tz < FN; tz++) for(let tx = 0; tx < FN; tx++) {
                 const pos = new Float32Array(FV * FV * 3), nor = new Float32Array(FV * FV * 3), uv = new Float32Array(FV * FV * 2), idx = [];
                 const x0 = -fHalf + tx * FT * FC, z0 = -fHalf + tz * FT * FC;
-                for(let i = 0; i < FV; i++) for(let j = 0; j < FV; j++) {
+                for(let i = 0; i < FV; due() && await rest(0.5 + 0.4 * tz / FN), i++) for(let j = 0; j < FV; j++) {
                     const x = x0 + j * FC, z = z0 + i * FC, o = (i * FV + j) * 3, inside = Math.max(Math.abs(x), Math.abs(z)) < half + 1;
                     pos[o] = x; pos[o + 1] = hAt(x, z) - (inside ? 14 : 0); pos[o + 2] = z;
                     nrm(x, z, nor, o, 55);
@@ -5160,7 +5279,7 @@
                 base.setAttribute('color', new THREE.BufferAttribute(bc, 3));
                 const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, envMapIntensity: 0.4, flatShading: true });
                 const G = new Map(), put = (x, z, sz) => { const k = Math.floor(x / 512) + ':' + Math.floor(z / 512); let a = G.get(k); if(!a) G.set(k, a = []); a.push(x, z, sz); };
-                IMG_ROADS.forEach(R => { for(let i = 4; i < R.n - 4; i += 2) {
+                await eachS(IMG_ROADS, R => { for(let i = 4; i < R.n - 4; i += 2) {
                     if(R.jn[i] || R.cut[i] < 2.5 || zoneW(R.px[i], R.pz[i])[1] < 0.5) continue;
                     for(const sd of [-1, 1]) {
                         const h1 = hash2(R.idx * 31 + i, sd * 7), h2 = hash2(i * 3 + 5, R.idx + sd * 11), l = sd * (R.hw + 5.5 + h2 * h2 * 34), x = R.px[i] - R.tz[i] * l, z = R.pz[i] + R.tx[i] * l;
@@ -5171,7 +5290,7 @@
                     }
                 } });
                 const d = new THREE.Object3D();
-                G.forEach((a, k) => {
+                await eachS(G, ([k, a]) => {
                     const [cx, cz] = k.split(':').map(Number), ox = (cx + 0.5) * 512, oz = (cz + 0.5) * 512, n = a.length / 3, g = new THREE.BufferGeometry();
                     ['position', 'normal', 'color'].forEach(q => g.setAttribute(q, base.attributes[q])); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, hAt(ox, oz), 0), 480);
                     const im = new THREE.InstancedMesh(g, rockMat, n);
@@ -5185,7 +5304,9 @@
             lakes.forEach(L => { const m = new THREE.Mesh(new THREE.CircleGeometry(L.r * 0.86, 56), waterMat); m.rotation.x = -Math.PI / 2; m.position.set(L.x, L.level, L.z); m.receiveShadow = true; scene.add(m); });
 
             // --- Routes : ruban d'asphalte mouillé + accotements, en tronçons de 380 m (version allégée au loin) ---
-            const roadDet = roadDetailTex(), texByCls = [roadTextures(9, 0), roadTextures(6, 1)];
+            await stage(2);
+            const roadDet = roadDetailTex(); await stage(2, 'enrobé 1');
+            const texByCls = [await roadTextures(9, 0)]; await stage(2, 'enrobé 2'); texByCls.push(await roadTextures(6, 1)); await stage(2, 'tronçons');
             // Acier galvanisé : reflets en paillettes, coulures et salissures en bas de lisse
             const galvTex = makeTex(512, 64, (g, w, h) => {
                 g.fillStyle = '#a9afb3'; g.fillRect(0, 0, w, h);
@@ -5210,8 +5331,10 @@
             const reflMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.55, 0.08) });   // catadioptre orange
             const lamps = [], delin = [], chev = [];
             const wall = (rp, rn, ax, ay, az, bx, by, bz, h, nx, nz) => { rp.push(ax, ay, az, ax, ay + h, az, bx, by, bz, bx, by, bz, ax, ay + h, az, bx, by + h, bz); for(let q = 0; q < 6; q++) rn.push(nx, 0.15, nz); };
-            roads.forEach(R => {
-                if(R.ghost) return;   // rues de la ville 3D : le modèle dessine déjà la chaussée
+            const farRibs = new Map();   // versions lointaines : fondues par carré de 3 km
+            for(const R of roads) {
+                if(R.ghost) continue;   // rues de la ville 3D : le modèle dessine déjà la chaussée
+                LOAD.f = R.idx === undefined ? LOAD.f : Math.min(1, R.idx / roads.length);
                 const hw = R.hw, W = 2 * hw + 7, lat = [-hw - 3.5, -hw, -hw * 0.5, 0, hw * 0.5, hw, hw + 3.5];
                 const tex = texByCls[R.cls];
                 const mat = new THREE.MeshStandardMaterial({ map: tex.map, roughnessMap: tex.rough, roughness: 1, metalness: 0, envMapIntensity: 0.9, alphaTest: 0.5,
@@ -5255,7 +5378,7 @@
                     return m;
                 };
                 const rc0 = roadChunks.length;
-                for(let r0 = 0; r0 < rows - 1; r0 += RC) {
+                for(let r0 = 0; r0 < rows - 1; due() && await rest(), r0 += RC) {
                     const r1 = Math.min(rows - 1, r0 + RC), mid = (r0 + r1) >> 1;
                     const hi = ribbon(r0, r1, 1), lo = ribbon(r0, r1, 4);
                     hi.receiveShadow = true; hi.visible = false;
@@ -5335,7 +5458,8 @@
                     scene.add(lo);
                     let cx = 0, cz = 0; part.forEach(c => { cx += c.cx; cz += c.cz; }); cx /= part.length; cz /= part.length;
                     let rad = 0; part.forEach(c => { rad = Math.max(rad, Math.hypot(c.cx - cx, c.cz - cz)); });
-                    roadChunks.push({ his: part.map(c => c.hi), lo, cx, cz, near2: (800 + rad + 200) ** 2, far2: Math.max(...part.map(c => c.far2)) });
+                    const RCk = { his: part.map(c => c.hi), lo, cx, cz, near2: (800 + rad + 200) ** 2, far2: Math.max(...part.map(c => c.far2)) }, fk = W + ':' + Math.floor(cx / 3072) + ':' + Math.floor(cz / 3072);
+                    roadChunks.push(RCk); let FR = farRibs.get(fk); if(!FR) farRibs.set(fk, FR = { mem: [], mat }); FR.mem.push(RCk);
                 }
                 // Mobilier : lampadaires sur la rocade, poteaux et fils électriques, balises, chevrons dans les virages serrés
                 for(let i = 0; i < R.n; i++) {
@@ -5357,7 +5481,14 @@
                         if(Math.abs(turn) > 1 / 300) { const sd = turn > 0 ? 1 : -1, l = sd * (hw + 2.6); chev.push(R.px[i] + nx * l, R.pz[i] + nz * l, Math.atan2(R.tx[i], R.tz[i]) + (sd > 0 ? Math.PI : 0)); }
                     }
                 }
+            }
+            await eachS(farRibs.values(), F => {   // une seule matière par bloc : à cette distance le décalage propre à chaque route ne sert plus
+                if(F.mem.length < 2) return;
+                const lo = new THREE.Mesh(mergeG(F.mem.map(c => c.lo.geometry.clone())), F.mat), rl = F.mem.filter(c => c.lo.children.length).map(c => c.lo.children[0].geometry.clone());
+                if(rl.length) lo.add(new THREE.Mesh(mergeG(rl), railLoMat));
+                lo.visible = false; scene.add(lo); roadFar.push({ m: lo, mem: F.mem });
             });
+            await stage(3);
             // --- Carrefours : enrobé d'un seul tenant, coins arrondis avec ligne de rive et accotement, lignes de la route prioritaire ---
             {
                 const mk = (only) => {
@@ -5372,11 +5503,11 @@
                     const pos = [], nor = [], uv = [], aR = [], aT = [], idx = [];
                     return { idx, n: () => pos.length / 3, v(x, z, y, u, w, R4, T4) { const o = [0, 0, 0]; nrm(x, z, o, 0, 2); pos.push(x, y, z); nor.push(o[0], o[1], o[2]); uv.push(u, w); aR.push(...R4); aT.push(...T4); return pos.length / 3 - 1; },
                         end() { const g = new THREE.BufferGeometry(); [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aR', aR, 4], ['aT', aT, 4]].forEach(([k, a, n]) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n))); g.setIndex(idx);
-                            const key = Math.floor(nd.x / 1500) + ':' + Math.floor(nd.z / 1500) + ':' + mat.uuid; let c = cells.get(key); if(!c) cells.set(key, c = { mat, gs: [] }); c.gs.push(g); } };
+                            const key = Math.floor(nd.x / 2600) + ':' + Math.floor(nd.z / 2600) + ':' + mat.uuid; let c = cells.get(key); if(!c) cells.set(key, c = { mat, gs: [] }); c.gs.push(g); } };
                 };
                 // triangle toujours tourné vers le haut
                 const tri = (B, P, a, b, c) => { const A = P[a], C = P[b], D = P[c]; if((C[0] - A[0]) * (D[1] - A[1]) - (C[1] - A[1]) * (D[0] - A[0]) > 0) B.idx.push(a, c, b); else B.idx.push(a, b, c); };
-                NODES.forEach(N => {
+                await eachS(NODES, N => {
                     const B = mesh(N, pM), P = [], lift = LIFT + 0.016;
                     const legY = (l, x, z, lat) => hAt(x, z) + roadLift(l.R, l.e, lat) + rZo(l.R) * 0.004;
                     const put = (x, z, y, u, w, a, b) => { P.push([x, z]); return B.v(x, z, y, u, w, a, b); };
@@ -5414,7 +5545,7 @@
                     ps.forEach((p, q) => { [-w, 0, w].forEach(d => { const x = p[0] + p[3] * d, z = p[1] + p[4] * d; PP.push([x, z]); E.v(x, z, hAt(x, z) + LIFT + 0.03, 0.5, p[2] / 48, [d, a.e * a.R.step - a.sg * p[2], 500, 500], [0, 0, 0, 3]); }); if(q) { const o = (q - 1) * 3; for(let c = 0; c < 2; c++) { tri(E, PP, o + c, o + c + 1, o + 3 + c); tri(E, PP, o + c + 1, o + 4 + c, o + 3 + c); } } });
                     E.end();
                 });
-                cells.forEach(c => { const g = mergeG(c.gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, c.mat); m.receiveShadow = true; m.userData.dyn = true; scene.add(m); propChunks.push({ im: m, cx: g.boundingSphere.center.x, cz: g.boundingSphere.center.z, far2: 4.9e7 }); });
+                cells.forEach(c => { const g = mergeG(c.gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, c.mat); m.receiveShadow = true; m.userData.dyn = true; scene.add(m); propChunks.push({ im: m, cx: g.boundingSphere.center.x, cz: g.boundingSphere.center.z, far2: 3.6e7 }); });
             }
             [0, 1].forEach(c => { const p = new Path2D(); roads.forEach(R => { if((R.cls === 0) !== (c === 0)) return; p.moveTo(R.px[0], R.pz[0]); for(let i = 2; i < R.n; i += 2) p.lineTo(R.px[i], R.pz[i]); if(R.closed) p.closePath(); else p.lineTo(R.px[R.n - 1], R.pz[R.n - 1]); }); roadPaths[c] = p; });
             // Mobilier instancié, découpé en blocs de 1 km : chaque bloc est trié hors champ et masqué au-delà de « far » mètres
@@ -5438,6 +5569,7 @@
                     propChunks.push({ im, cx, cz, far2: (far || 3000) * (far || 3000) });
                 });
             };
+            await stage(4);
             const steelMat = new THREE.MeshStandardMaterial({ color: lin(0x8d949b), metalness: 0.8, roughness: 0.45 });
             dummy.scale.set(1, 1, 1);
             // ====== RÉSEAU ÉLECTRIQUE ET ÉCLAIRAGE ======
@@ -5457,7 +5589,7 @@
                 // --- Lignes de campagne : poteaux en bois ou en béton, trois fils sur isolateurs et un câble torsadé plus bas ---
                 const wood = [], conc = [], trafo = [], ends = [], ARM = 9.35, ATT = [[0, ARM + 0.40, -1.15], [0, 10.72, 0], [0, ARM + 0.40, 1.15], [0, 7.25, 0.21]];
                 const okPole = (R, x, z, y0) => { roadAt(x, z); return !(Q.R && Q.dist < Q.R.hw + 3.6) && nodeDist(x, z) > 5 && urbanAt(x, z) === 0 && !nearSite(x, z, 34) && !wet(x, z) && Math.abs(meshY(x, z) - y0) < 6 && !radars.some(q => Math.hypot(q.x - x, q.z - z) < 14); };
-                roads.forEach(R => {
+                await eachS(roads, R => {
                     if(R.cls !== 1 || R.city) return;
                     const at = (i, sd) => { const l = sd * (R.hw + 5.2); return [R.px[i] - R.tz[i] * l, R.pz[i] + R.tx[i] * l]; }, free = (i, sd) => { if(i < 0 || i >= R.n || isCut(R, i) || R.jn[i] || R.urb && R.urb[i]) return false; const [x, z] = at(i, sd); return okPole(R, x, z, hAt(R.px[i], R.pz[i])); };
                     let score = [0, 0]; for(let i = 5; i < R.n; i += 11) [-1, 1].forEach((sd, k) => { if(free(i, sd)) score[k]++; });
@@ -5524,8 +5656,10 @@
                     return out; };
                 let nLines = 0; const taken = [];
                 for(const [, a, b] of pairs) {
+                    if(due()) await rest();
                     if(nLines >= 3) break;
                     const A = cc[a], B = cc[b], L = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L; let best = null;
+                    if(due()) await rest();
                     for(const o of [0, 350, -350, 700, -700, 1100, -1100, 1600, -1600, 2200, -2200]) {
                         const M = [(A[0] + B[0]) / 2 + nx * o, (A[1] + B[1]) / 2 + nz * o], edge = (C) => { const l = Math.hypot(M[0] - C[0], M[1] - C[1]); for(let d = 200; d < l; d += 25) { const x = C[0] + (M[0] - C[0]) * d / l, z = C[1] + (M[1] - C[1]) * d / l; if(d + 130 < l && urbanAt(x, z) === 0) { let q = d + 60; for(; q < d + 700; q += 20) { const X = C[0] + (M[0] - C[0]) * q / l, Z = C[1] + (M[1] - C[1]) * q / l; if(spotOK(X, Z)) return [X, Z]; } return null; } } return null; };
                         let m = null; for(let q = 0; q < 40 && !m; q++) { const a = q * 2.4, d = q * 9, X = M[0] + Math.cos(a) * d, Z = M[1] + Math.sin(a) * d; if(spotOK(X, Z)) m = [X, Z]; }
@@ -5587,7 +5721,7 @@
                         sh.fragmentShader = 'uniform float uNight;\nvarying float vD, vW, vF;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= 1.0 - 0.8 * uNight; diffuseColor.a *= clamp( max( vW, 0.5 ) + 0.5 - abs( vD ), 0.0, 1.0 ) * min( 1.0, max( 2.6 * vW, 0.16 ) ) * vF;');
                     };
                     const cells = new Map(); spans.forEach(S => { const big = S[7] > 0.025 && S[7] !== 0.026, k = Math.floor((S[0] + S[3]) / 2048) + ':' + Math.floor((S[2] + S[5]) / 2048) + big; let c = cells.get(k); if(!c) cells.set(k, c = { big, l: [] }); c.l.push(S); });
-                    cells.forEach(({ big, l }) => {
+                    await rest(); await eachS(cells.values(), ({ big, l }) => {
                         const g = new THREE.InstancedBufferGeometry(), b = new THREE.Box3(), A = (n, f) => new THREE.InstancedBufferAttribute(new Float32Array(l.flatMap(f)), n);
                         g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.setAttribute('iA', A(3, S => S.slice(0, 3))); g.setAttribute('iB', A(3, S => S.slice(3, 6))); g.setAttribute('iS', A(2, S => S.slice(6, 8))); g.instanceCount = l.length;
                         l.forEach(S => { b.expandByPoint(V3(S[0], S[1], S[2])); b.expandByPoint(V3(S[3], S[4], S[5])); b.expandByPoint(V3(S[0], S[1] - S[6], S[2])); }); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 3;
@@ -5595,8 +5729,9 @@
                     });
                 }
 
-                // --- Lampadaires : aussi un ou deux à chaque carrefour de campagne, dans l'angle, bras vers la chaussée ---
-                NODES.forEach(N => {
+                await stage(4, 'lampadaires');
+            // --- Lampadaires : aussi un ou deux à chaque carrefour de campagne, dans l'angle, bras vers la chaussée ---
+                await eachS(NODES, N => {
                     if(urbanAt(N.x, N.z) > 0 || N.fil.length < 3) return;
                     let n = 0; const c = N.fil.filter(F => !F.A.urb && !F.B.urb && F.pts.length > 2).sort((a, b) => a.pts.length - b.pts.length);
                     for(const F of c) { if(n >= 2) break; const p = F.pts[F.pts.length >> 1], d = p.w + 1.6, x = p.x + p.nx * d, z = p.z + p.nz * d; roadAt(x, z); if(Q.R && Q.dist < Q.R.hw + 1 || nodeDist(x, z) < 0.8 || nearSite(x, z, 24) || wet(x, z) || wireNear(x, z, 2)) continue; lamps.push(x, z, p.nx, p.nz); n++; }
@@ -5619,6 +5754,7 @@
                 hc.forEach(l => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l, 3)); g.computeBoundingSphere(); g.boundingSphere.radius += 4; const m = new THREE.Points(g, LAMPS.halo); m.onBeforeRender = () => {}; scene.add(m); propChunks.push({ im: m, cx: g.boundingSphere.center.x, cz: g.boundingSphere.center.z, far2: 3200 * 3200, night: true }); });
                 WIREU.stats = { wood, conc, trafo, pyl, huts, spans, nLines, ATT };
             }
+            await stage(4, 'balises');
             // Panneaux et balises rétroréfléchissants : ils s'éclairent la nuit
             const reflect = (map) => { const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 }); ROADU.mats.push(m); return m; };
             // Balises blanches à bande réfléchissante, chevrons jaunes côté extérieur des virages
@@ -5626,6 +5762,7 @@
             const delinGeo = mergeGeos([[new THREE.PlaneGeometry(0.12, 1.05), MX(0, 0.52, 0), 0xffffff], [new THREE.PlaneGeometry(0.12, 1.05), MX(0, 0.52, 0, 0, Math.PI / 2, 0), 0xffffff]]);
             { const u0 = new THREE.PlaneGeometry(1, 1).toNonIndexed().attributes.uv.array, u = []; for(let k = 0; k < 2; k++) for(let i = 0; i < u0.length; i++) u.push(u0[i]); delinGeo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); }
             inst(delinGeo, reflect(delinTex), delin.length / 3, k => { const x = delin[k * 3], z = delin[k * 3 + 1]; dummy.position.set(x, groundY(x, z) - 0.02, z); dummy.rotation.set(0, delin[k * 3 + 2], 0); }, false, 1500);
+            await rest();
             const chevTex = makeTex(128, 160, (g, w, h) => {
                 g.fillStyle = '#111'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2c417'; g.fillRect(6, 6, w - 12, h - 12);
                 g.fillStyle = '#111'; g.beginPath(); g.moveTo(28, 22); g.lineTo(64, 22); g.lineTo(104, 80); g.lineTo(64, 138); g.lineTo(28, 138); g.lineTo(68, 80); g.closePath(); g.fill();
@@ -5634,6 +5771,7 @@
             inst(new THREE.PlaneGeometry(0.75, 0.94).applyMatrix4(MX(0, 1.55, 0)), reflect(chevTex), chev.length / 3, chevFill, false, 1500);
             inst(new THREE.BoxGeometry(0.07, 1.2, 0.07).applyMatrix4(MX(0, 0.6, -0.04)), steelMat, chev.length / 3, chevFill, false, 1500);
 
+            await stage(5);
             // --- Planques : garage industriel en bardage métallique, rideau levé sur un atelier éclairé ---
             const T = (w, h, draw) => makeTex(w, h, draw, 0, 0, true);
             const rust = (g, w, h, n, top) => { for(let i = 0; i < n; i++) { const x = Math.random() * w, l = 10 + Math.random() * h * 0.5, y0 = top ? 0 : h - l; const gr = g.createLinearGradient(0, y0, 0, y0 + l); gr.addColorStop(top ? 0 : 1, 'rgba(105,55,25,0.5)'); gr.addColorStop(top ? 1 : 0, 'rgba(105,55,25,0)'); g.fillStyle = gr; g.fillRect(x, y0, 2 + Math.random() * 6, l); } };
@@ -5822,7 +5960,8 @@
                 return { build, BOX };
             })();
             ST_BOX = ST.BOX;
-            sites.forEach(h => {
+            await stage(5, 'sites');
+            await eachS(sites, h => {
                 const R = h.R, i = h.i;
                 // Niveau du sol : le plus haut des coins, le soubassement en béton rattrape la pente
                 let y0 = -1e9;
@@ -5900,7 +6039,7 @@
                 }
                 const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ag.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); ag.setIndex(idx); ag.computeVertexNormals();
                 const apron = new THREE.Mesh(ag, M.conc); apron.receiveShadow = true; scene.add(apron); h.apron = apron;
-                if(h.atl) return;
+                if(h.atl) { mergeGrp(grp); return; }
                 // Ligne d'entrée verte peinte au sol devant la porte : la toucher ramène au garage
                 const lz = D / 2 + HIDE_LINE, lw = h.bx + h.vx * lz, lzw = h.bz + h.vz * lz;
                 let ly = -1e9;
@@ -5909,11 +6048,13 @@
                 line.position.set(0, ly, lz); line.renderOrder = 2; grp.add(line);
                 const glow = new THREE.Mesh(new THREE.PlaneGeometry(DW + 0.6, 2.2).rotateX(-Math.PI / 2), lineGlowMat);
                 glow.position.set(0, ly + 0.005, lz); glow.renderOrder = 3; grp.add(glow);
+                mergeGrp(grp);
                 h.lineX = lw; h.lineZ = lzw;
             });
             // ====== VILLES : immeubles, trottoirs, palmiers ======
             // Façades dessinées en mètres : couleur (1 024 px), puis rouge = vitrage, vert = rugosité, bleu = métal, et relief.
             // Derrière chaque vitre, le shader calcule une pièce en volume ; chaque fenêtre s'allume (ou non) pour son compte à la nuit tombée.
+            await stage(6);
             const facCells = {};
             const FAC = (tw, th, cells, paint) => {
                 const mk = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
@@ -5943,21 +6084,25 @@
                 box(0, 0, 12, 14.4, '#7f8a92', 0.35, 0.8, 0.7);
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 8; b++) { const v = Math.random() * 10 | 0; box(b * 1.5 + 0.03, f * 3.6 + 0.85, 1.44, 2.7, 'rgb(' + (44 + v) + ',' + (66 + v) + ',' + (80 + v) + ')', 0.05 + Math.random() * 0.03, 0.8, 0.5, true); box(b * 1.5 + 0.03, f * 3.6 + 0.04, 1.44, 0.75, '#2f3d47', 0.16, 0.85, 0.5); }
             });
+            await stage(6, 'F_FINS');
             const F_FINS = FAC(12, 14.4, [8, 4], (box) => {   // verre bronze et lames verticales en aluminium
                 box(0, 0, 12, 14.4, '#3a342c', 0.3, 0.7, 0.3);
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 8; b++) box(b * 1.5 + 0.2, f * 3.6 + 0.5, 1.25, 3.05, '#3f3a33', 0.06, 0.8, 0.3, true);
                 for(let b = 0; b < 8; b++) { box(b * 1.5, 0, 0.17, 14.4, '#c2b59d', 0.35, 0.6, 1); box(b * 1.5 + 0.17, 0, 0.08, 14.4, 'rgba(0,0,0,0.5)'); }
             });
+            await stage(6, 'F_BAND');
             const F_BAND = FAC(12, 14.4, [8, 4], (box, grain) => {   // bureaux : bandeaux de béton clair, fenêtres en longueur
                 box(0, 0, 12, 14.4, '#d5cfc4', 0.85, 0, 0.8); grain(9000, 0.035, 0.05);
                 for(let f = 0; f < 4; f++) { const y = f * 3.6; box(0, y + 1.0, 12, 1.95, '#22303a', 0.07, 0.4, 0.2, true); box(0, y + 2.8, 12, 0.15, 'rgba(0,0,0,0.5)'); box(0, y + 0.92, 12, 0.08, '#8f8a80', 0.6, 0.1, 1); box(0, y + 0.8, 12, 0.12, 'rgba(60,50,40,0.25)'); box(0, y, 12, 0.025, 'rgba(50,45,40,0.6)', undefined, undefined, 0.5);
                     for(let b = 0; b < 8; b++) { box(b * 1.5 - 0.04, y + 1, 0.08, 1.95, '#8d959b', 0.4, 0.6, 0.35); if(b % 2 === 0) box(b * 1.5 - 0.012, y, 0.025, 3.6, 'rgba(50,45,40,0.5)', undefined, undefined, 0.5); } }
                 for(let k = 0; k < 40; k++) box(Math.random() * 12, Math.random() * 14, 0.05 + Math.random() * 0.1, 0.4 + Math.random() * 0.6, 'rgba(70,60,45,0.06)');
             });
+            await stage(6, 'F_GRID');
             const F_GRID = FAC(12, 14.4, [4, 4], (box, grain) => {   // trame de pierre : grandes baies carrées en retrait
                 box(0, 0, 12, 14.4, '#cfc4b0', 0.8, 0, 0.9); grain(12000, 0.04, 0.05);
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 4; b++) { const x = b * 3, y = f * 3.6; box(x, y, 3, 0.02, 'rgba(70,60,45,0.5)', undefined, undefined, 0.6); box(x, y + 1.8, 0.4, 0.02, 'rgba(70,60,45,0.4)'); box(x + 0.35, y + 0.45, 2.3, 2.75, '#8b8170', 0.7, 0, 0.45); pane(box, x + 0.5, y + 0.55, 2.0, 2.5, '#4a4640', 2); }
             });
+            await stage(6, 'F_STUC');
             const F_STUC = FAC(12, 12, [4, 4], (box, grain) => {   // habitation : enduit, portes-fenêtres, volets, climatiseurs, descentes d'eau
                 box(0, 0, 12, 12, '#e9e2d4', 0.92, 0, 0.6); grain(16000, 0.03, 0.06);
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 4; b++) {
@@ -5968,11 +6113,13 @@
                 }
                 box(5.95, 0, 0.1, 12, '#b5ab98', 0.5, 0.2, 1);
             });
+            await stage(6, 'F_BRICK');
             const F_BRICK = FAC(12, 12, [4, 4], (box, grain) => {   // brique, linteaux et appuis de pierre
                 box(0, 0, 12, 12, '#a98f80', 0.95, 0, 0.55);
                 for(let r = 0; r < 160; r++) for(let k = 0; k < 53; k++) { const v = Math.random() * 34 | 0; box(k * 0.2264 + (r % 2) * 0.113, r * 0.075 + 0.006, 0.214, 0.063, 'rgb(' + (150 + v) + ',' + (78 + v * 0.7 | 0) + ',' + (58 + v * 0.6 | 0) + ')'); }
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 4; b++) { const x = b * 3, y = f * 3; box(x + 0.75, y + 2.45, 1.5, 0.28, '#d8cdb8', 0.85, 0, 0.9); box(x + 0.75, y + 0.62, 1.5, 0.13, '#d8cdb8', 0.85, 0, 1); box(x + 0.75, y + 0.55, 1.5, 0.07, 'rgba(0,0,0,0.35)'); pane(box, x + 0.9, y + 0.8, 1.2, 1.6, '#ece7dc', 2); box(x + 0.9, y + 1.57, 1.2, 0.06, '#ece7dc', 0.5, 0, 0.3); }
             });
+            await stage(6, 'F_MOD');
             const F_MOD = FAC(12, 12, [4, 4], (box, grain) => {   // résidence contemporaine : blanc, lames de bois, baies larges
                 box(0, 0, 12, 12, '#eceae4', 0.85, 0, 0.6); grain(7000, 0.02, 0.05);
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 4; b++) {
@@ -5981,6 +6128,7 @@
                     const wx = o ? x + 0.05 : x + 2.12; for(let q = 0; q < 8; q++) { const v = Math.random() * 24 | 0; box(wx + q * 0.1, y + 0.2, 0.09, 2.45, 'rgb(' + (138 + v) + ',' + (98 + v) + ',' + (62 + v) + ')', 0.7, 0, 0.75); }
                 }
             });
+            await stage(6, 'F_OLD');
             const F_OLD = FAC(12, 12, [4, 4], (box, grain, g, Y) => {   // vieille ville du désert : pisé ocre, arcs, claustras, têtes de poutres
                 box(0, 0, 12, 12, '#d9b888', 0.96, 0, 0.6); grain(20000, 0.04, 0.09);
                 for(let f = 0; f < 4; f++) for(let b = 0; b < 4; b++) {
@@ -5990,6 +6138,7 @@
                     if(f % 2 === 1) for(let q = 0; q < 6; q++) { box(x + 0.2 + q * 0.5, y + 2.82, 0.13, 0.13, '#7a5530', 0.9, 0, 1); box(x + 0.2 + q * 0.5, y + 2.66, 0.13, 0.16, 'rgba(60,35,10,0.3)'); }
                 }
             });
+            await stage(6, 'F_SHOP');
             const F_SHOP = FAC(12, 4.8, [4, 1], (box, grain) => {   // rez-de-chaussée : soubassement, vitrines, portes, bandeau pour l'enseigne
                 box(0, 0, 12, 4.8, '#cbc3b4', 0.8, 0, 0.7); grain(5000, 0.035, 0.04);
                 box(0, 4.68, 12, 0.12, '#a89f8e', 0.8, 0, 1); box(0, 4.62, 12, 0.06, 'rgba(0,0,0,0.35)');
@@ -5999,11 +6148,13 @@
                     else box(x + 0.22, 0.45, 2.56, 3.05, '#1b242b', 0.06, 0.3, 0.15, true);
                     box(x + 0.14, 0.02, door ? 1.4 : 2.72, 0.38, '#3d4144', 0.5, 0.3, 0.8); }
             });
+            await stage(6, 'F_LOBBY');
             const F_LOBBY = FAC(12, 9, [4, 2], (box, grain) => {   // socle des tours : pierre polie et hautes baies de hall
                 box(0, 0, 12, 9, '#a9a49a', 0.35, 0.1, 0.8); grain(8000, 0.05, 0.05);
                 for(let k = 0; k < 6; k++) box(0, k * 1.5, 12, 0.02, 'rgba(40,38,34,0.7)', undefined, undefined, 0.5);
                 for(let b = 0; b < 4; b++) { pane(box, b * 3 + 0.4, 0.15, 2.2, 4.1, '#54585c', 2); pane(box, b * 3 + 0.4, 4.85, 2.2, 3.3, '#54585c', 2); }
             });
+            await stage(6, 'F_METAL');
             const F_METAL = FAC(12, 6, [4, 1], (box, grain) => {   // bac acier des entrepôts : ondes verticales, joints, coulures
                 box(0, 0, 12, 6, '#b9bec1', 0.5, 0.35, 0.5);
                 for(let k = 0; k < 48; k++) { box(k * 0.25, 0, 0.1, 6, '#cbd0d2', 0.45, 0.4, 1); box(k * 0.25 + 0.1, 0, 0.03, 6, 'rgba(20,25,30,0.35)'); }
@@ -6057,6 +6208,7 @@
                 return m;
             };
             const FS = { glass: F_GLASS, fins: F_FINS, band: F_BAND, grid: F_GRID, stuc: F_STUC, brick: F_BRICK, mod: F_MOD, old: F_OLD, shop: F_SHOP, lobby: F_LOBBY, metal: F_METAL };
+            await stage(6, 'enseignes');
             // Enseignes inventées : 32 bandeaux horizontaux et 16 drapeaux verticaux sur une seule planche
             const SIGN_H = [['CAFÉ LUMEN', '#7a2e12', '#ffe9c4'], ['BOULANGERIE SOREL', '#e9c98f', '#4a2a12'], ['NOVA OPTIQUE', '#0e3a5c', '#bfe9ff'], ['LIBRAIRIE ORION', '#143d2b', '#f0e6c8'], ['GARAGE VELTRA', '#b3141c', '#ffffff'], ['HÔTEL MIRADOR', '#1b1b26', '#ffcf6b'], ['PIZZA FIORA', '#1c6b34', '#ffffff'], ['BANQUE HÉLIA', '#0b2a55', '#ffffff'],
                 ['MODE ZÉLIE', '#111111', '#ff9ec7'], ['TECHNORA', '#101418', '#4fe0ff'], ['FLEURS IRIS', '#f3e9f7', '#6a2a86'], ['KIRO SUSHI', '#b01224', '#ffffff'], ['CINÉ ATLAS', '#15102a', '#ffd23e'], ['BAR LE PHARE', '#0c3350', '#ffb14a'], ['SPORT VERTEX', '#f05a14', '#ffffff'], ['MUSIQUE ARIA', '#2b1140', '#d6a6ff'],
@@ -6083,6 +6235,7 @@
             const adMat = new THREE.MeshStandardMaterial({ map: adTex, emissive: 0xffffff, emissiveMap: adTex, emissiveIntensity: 0, roughness: 0.4, metalness: 0.05 });
             CITYU.mats.push([adMat, 0.08, 0.6]);
             const signUV = (k, vert) => vert === 'carre' ? [k / 4 + 0.001, 0.251, (k + 1) / 4 - 0.001, 0.499] : vert === 'large' ? [k / 2 + 0.001, 0.001, (k + 1) / 2 - 0.001, 0.249] : vert ? [k / 16 + 0.001, 0.501, (k + 1) / 16 - 0.001, 0.749] : [(k % 4) / 4 + 0.001, 1 - ((k >> 2) + 1) / 32 + 0.0005, (k % 4 + 1) / 4 - 0.001, 1 - (k >> 2) / 32 - 0.0005];
+            await stage(6, 'sols');
             const roofTexC = makeTex(512, 512, (g, w, h) => {
                 g.fillStyle = '#8b8780'; g.fillRect(0, 0, w, h);
                 for(let i = 0; i < 16000; i++) { const v = 100 + Math.random() * 70 | 0; g.fillStyle = 'rgba(' + v + ',' + (v - 3) + ',' + (v - 8) + ',0.35)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
@@ -6108,7 +6261,8 @@
             // Mobilier et détails au sol : fondus par carré de 160 m, affichés de près
             const FURC = 160, addF = (geo, m, hex) => { const k = Math.floor(m.elements[12] / FURC) + ":" + Math.floor(m.elements[14] / FURC); let l = furn.get(k); if(!l) furn.set(k, l = []); l.push([geo, m, hex]); };
             const G1 = new THREE.BoxGeometry(1, 1, 1), CY = new THREE.CylinderGeometry(1, 1, 1, 8).translate(0, 0.5, 0), CY6 = new THREE.CylinderGeometry(0.7, 1, 1, 6).translate(0, 0.5, 0);
-            cities.forEach((C, ci) => {
+            await stage(6, 'immeubles');
+            await eachS(cities, (C, ci) => {
                 if(C.model && !C.inner) return;   // ville 3D : ses immeubles viennent du fichier ville.glb, sauf au centre (rues nouvelles)
                 const L = {}; Object.keys(CM).forEach(k => { L[k] = { pos: [], nor: [], uv: [], col: [] }; });
                 const trim = [], arid = /Qasr/.test(C.name);
@@ -6358,11 +6512,12 @@
                     g.setAttribute('position', new THREE.Float32BufferAttribute(l.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(l.nor, 3));
                     g.setAttribute('uv', new THREE.Float32BufferAttribute(l.uv, 2)); if(CM[k].vertexColors) g.setAttribute('color', new THREE.Float32BufferAttribute(l.col, 3));
                     g.computeBoundingSphere();
-                    const m = new THREE.Mesh(g, CM[k]); m.castShadow = !/sign|park|pave|lawn/.test(k); m.receiveShadow = true; scene.add(m); C.cm[k] = m;
+                    const m = new THREE.Mesh(g, CM[k]); m.castShadow = !/sign|park|pave|lawn/.test(k); m.receiveShadow = true; m.userData.dyn = 1; scene.add(m); C.cm[k] = m;
                 });
-                if(trim.length) { const m = new THREE.Mesh(mergeGeos(trim), CM.trim); m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+                if(trim.length) { const m = new THREE.Mesh(mergeGeos(trim), CM.trim); m.castShadow = true; m.receiveShadow = true; m.userData.dyn = 1; scene.add(m); C.trimM = m; }
                 if(C.model && C.lots) skinCenter(C);
             });
+            await stage(6, 'balcons');
             // Balcons : dalle, garde-corps barreaudé ou vitré, plantes ; montrés jusqu'à 420 m
             {
                 const rail = []; for(let q = 0; q < 14; q++) rail.push([G1, MX(-1.17 + q * 0.18, 0.6, -1.12, 0, 0, 0, 0.025, 0.9, 0.025), 0x2b2f33]);
@@ -6375,6 +6530,7 @@
             CITYU.flush = () => furn.forEach(l => { const g = mergeGeos(l); g.computeBoundingSphere(); const m = new THREE.Mesh(g, CM.trim); m.castShadow = true; m.receiveShadow = true; m.userData.dyn = true; freezeObj(m); scene.add(m); propChunks.push({ im: m, cx: g.boundingSphere.center.x, cz: g.boundingSphere.center.z, far2: 430 * 430 }); });
             console.log('Villes : ' + buildings.length + ' volumes, ' + balcs.length + ' balcons, ' + parks.length + ' voitures garées, ' + CITYU.glow.length + ' enseignes');
 
+            await stage(7);
             // --- Trottoirs (bordure de 14 cm) le long des rues de ville, interrompus aux carrefours ---
             const swTex = makeTex(256, 256, (g, w, h) => {   // dalles de 50 cm
                 g.fillStyle = '#a7a39b'; g.fillRect(0, 0, w, h);
@@ -6384,7 +6540,7 @@
             swTex.anisotropy = maxAniso;
             const swMat = new THREE.MeshStandardMaterial({ map: swTex, color: lin(0xc4bfb5), roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
             const curbMat = new THREE.MeshStandardMaterial({ color: lin(0xc9c5bc), roughness: 0.7, side: THREE.DoubleSide });
-            roads.forEach(R => {
+            await eachS(roads, R => {
                 if(!R.urb) return;
                 R.sw = new Uint8Array(R.n + 1);
                 const tp = [], tu = [], ti = [], cp = [], ci = [];
@@ -6419,6 +6575,7 @@
                 }
             });
 
+            await stage(7, 'coins');
             // Trottoirs des coins de rue : ils suivent l'arrondi du carrefour
             {
                 const tp = [], tu = [], ti = [], cp = [], ci = [];
@@ -6439,6 +6596,7 @@
                 }
             }
 
+            await stage(7, 'palmiers');
             // --- Palmiers le long des rues de ville (tronc annelé, palmes retombantes) ---
             const palmPts = CITYU.palm.slice(), cityTreeNear = (x, z) => CITYU.trees.some(t => Math.abs(t[0] - x) < 6 && Math.abs(t[1] - z) < 6);
             roads.forEach(R => {
@@ -6500,6 +6658,7 @@
                 });
             }
 
+            await stage(7, 'mobilier');
             // ====== RUES VIVANTES : feux tricolores, panneaux, bancs, abribus, corbeilles, reflets ======
             {
                 const { G1, CY, CY6 } = CITYU.G, addF = CITYU.addF, lens = new Map(), pan = { pos: [], nor: [], uv: [] };
@@ -6598,13 +6757,17 @@
                 console.log('Rues : ' + CITYU.sigBy.size + ' rues à feux, ' + nb + ' éléments de mobilier');
             }
 
+            await stage(7, 'radars');
             // --- Radars : mât et boîtier au bord de la chaussée ---
             const radarGeo = mergeGeos([[new THREE.CylinderGeometry(0.08, 0.1, 3.2, 6), MX(0, 1.6, 0), 0x5d6369], [new THREE.BoxGeometry(0.55, 0.8, 0.5), MX(0, 3.4, 0), 0xd9a520], [new THREE.BoxGeometry(0.4, 0.3, 0.52), MX(0, 3.5, 0), 0x121315]]);
             inst(radarGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), radars.length, k => { const r = radars[k], l = r.R.hw + 2.3, x = r.x - r.R.tz[r.i] * l, z = r.z + r.R.tx[r.i] * l; dummy.position.set(x, groundY(x, z) - 0.02, z); dummy.rotation.set(0, Math.atan2(r.R.tx[r.i], r.R.tz[r.i]), 0); }, true);
 
             // --- Végétation : arbres en 3D, buissons et herbes hautes au bord des routes ---
+            await stage(8);
             // Arbres 3D : une matière commune, un jeu d'instances par modèle pour les niveaux proche et moyen
-            const twig = paintTwigs(), models = [0, 1].map(l => TREE_VARS.map((_, v) => treeModel(v, l))), impTex = bakeTrees(models[0], twig);
+            const twig = paintTwigs(), models = [[], []]; await stage(8, 'modèles');
+            for(let l = 0; l < 2; l++) for(let v = 0; v < TREE_VARS.length; due() && await rest(), v++) models[l].push(treeModel(v, l));
+            await stage(8, 'images des arbres'); const impTex = bakeTrees(models[0], twig);
             const TREE_VS = 'attribute float aSn;\nattribute float iS;\nuniform float uTime;\nuniform vec3 uEye;\nuniform vec4 uF;\nvarying float vSn;\nvarying vec2 vFd;\n';
             const patch3D = (F, depth) => (sh) => {
                 sh.uniforms.uTime = treeUni.uTime; sh.uniforms.uEye = treeUni.uEye; sh.uniforms.uF = { value: new THREE.Vector4(...F) };
@@ -6686,7 +6849,8 @@
                 if(!t) treeHash.set(hk, t = []);
                 t.push(x, z);
             };
-            roads.forEach(R => { for(let i = 0; i < R.n; i++) [-1, 1].forEach(sd => {
+            await stage(8, 'bords de route');
+            await eachS(roads, R => { for(let i = 0; i < R.n; i++) [-1, 1].forEach(sd => {
                 const nx = -R.tz[i] * sd, nz = R.tx[i] * sd;
                 if(i % 2 === 0) for(let k = 0; k < 3; k++) {
                     if(rnd() < 0.3 + 0.62 * (1 - sstep(0.36, 0.56, vnoise(R.px[i] / 85 + sd * 9, R.pz[i] / 85 + 3)))) continue;   // bosquets et trouées au bord de la route
@@ -6704,9 +6868,9 @@
                 if(q < 0.5) { if(rnd() < 0.25 + 0.7 * sstep(0.35, 0.6, vnoise(x / 40, z / 40 + 8))) plant(x, z, 0.6 + rnd() * 0.65, 0.8 + rnd() * 0.5, 19, 0.75 + rnd() * 0.45); }
                 else plant(x, z, 0.8 + rnd() * rnd() * 2, 0.85 + rnd() * 0.4, 16 + (rnd() * 3 | 0), 0.75 + rnd() * 0.45);
             }); });
-            for(let k = 0; k < 700000; k++) { const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500; if(sdfAt(x, z) < 100) continue; const f = forestMt(x, z); if(f > 0.5) tryTree(x, z); else if(rnd() < 0.012) tryTree(x, z, true); }
+            for(let k = 0; k < 700000; (k & 255) || due() && await rest(0.05 + 0.5 * k / 7e5), k++) { const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500; if(sdfAt(x, z) < 100) continue; const f = forestMt(x, z); if(f > 0.5) tryTree(x, z); else if(rnd() < 0.012) tryTree(x, z, true); }
             // Sous-bois et lisières : buissons et souches
-            for(let k = 0; k < 160000; k++) {
+            for(let k = 0; k < 160000; (k & 255) || due() && await rest(0.55 + 0.15 * k / 1.6e5), k++) {
                 const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500, q = rnd();
                 if(roadDist(x, z) > 420 || sdfAt(x, z) < 100 || urbanAt(x, z) > 0) continue;
                 const f = forestMt(x, z); if(f < 0.3 || zoneW(x, z)[2] > 0.5 || hAt(x, z) > 420) continue;
@@ -6714,26 +6878,30 @@
                 if(q < 0.12) plant(x, z, 0.35 + rnd() * 0.4, 0.8 + rnd() * 0.5, 20, 0.8 + rnd() * 0.4); else plant(x, z, 0.7 + rnd() * 1.6, 0.85 + rnd() * 0.4, 16 + (rnd() * 3 | 0), 0.7 + rnd() * 0.4);
             }
             // Arbustes secs du désert, par taches
-            for(let k = 0; k < 90000; k++) {
+            for(let k = 0; k < 90000; (k & 255) || due() && await rest(0.7), k++) {
                 const x = -13000 + rnd() * 27000, z = -10100 + rnd() * 20500;
                 if(vnoise(x / 170 + 5, z / 170) < 0.5 || sdfAt(x, z) < 100 || zoneW(x, z)[2] < 0.75 || urbanAt(x, z) > 0) continue;
                 roadAt(x, z); if(Q.R && Q.dist < Q.R.hw + 4.5 || nodeDist(x, z) < 4.5 || sites.some(H => Math.hypot(H.bx - x, H.bz - z) < 28)) continue;
                 plant(x, z, 0.9 + rnd() * rnd() * 2.2, 0.8 + rnd() * 0.5, 13 + (rnd() * 3 | 0), 0.8 + rnd() * 0.4);
             }
-            const chunkS = (cx, cz) => { let lo = 1e9, hi = -1e9; for(let a = 0; a <= 4; a++) for(let b = 0; b <= 4; b++) { const h = hAt(cx + (a - 2) * 128, cz + (b - 2) * 128); lo = Math.min(lo, h); hi = Math.max(hi, h); } return new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2 + 8, 0), Math.hypot(364, (hi - lo) / 2 + 30)); };
+            const chunkS = (cx, cz) => { let lo = 1e9, hi = -1e9; for(let a = 0; a <= 8; a++) for(let b = 0; b <= 8; b++) { const h = hAt(cx + (a - 4) * 128, cz + (b - 4) * 128); lo = Math.min(lo, h); hi = Math.max(hi, h); } return new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2 + 8, 0), Math.hypot(728, (hi - lo) / 2 + 30)); };
             let nTrees = 0;
-            groups.forEach((list, key) => {
-                const [cx, cz] = key.split(':').map(Number), ox = (cx + 0.5) * TC, oz = (cz + 0.5) * TC, n = list.length / 6, L = new Float32Array(n * 9), iV = new Float32Array(n * 3), g = new THREE.BufferGeometry(), im = new THREE.InstancedMesh(g, impMat, n);
+            // Un dessin par carré de 1 km (4 blocs de 512 m) ; les listes des arbres proches restent par bloc de 512 m
+            const sup = new Map(); groups.forEach((list, key) => { const [cx, cz] = key.split(':').map(Number), k = (cx >> 1) + ':' + (cz >> 1); let S = sup.get(k); if(!S) sup.set(k, S = { n: 0, l: [] }); S.n += list.length / 6; S.l.push([cx, cz, list]); });
+            await eachS(sup, ([skey, S]) => {
+                const [sx, sz] = skey.split(':').map(Number), ox = (sx + 0.5) * TC * 2, oz = (sz + 0.5) * TC * 2, iV = new Float32Array(S.n * 3), g = new THREE.BufferGeometry(), im = new THREE.InstancedMesh(g, impMat, S.n); let o = 0;
                 ['position', 'normal', 'uv'].forEach(a => g.setAttribute(a, impGeo.attributes[a])); g.setIndex(impGeo.index); g.boundingSphere = chunkS(ox, oz); g.setAttribute('iV', new THREE.InstancedBufferAttribute(iV, 3));
-                for(let k = 0; k < n; k++) {
+                for(const [cx, cz, list] of S.l) { const n = list.length / 6, L = new Float32Array(n * 9); for(let k = 0; k < n; k++) {
                     const x = list[k * 6], z = list[k * 6 + 1], h = list[k * 6 + 2], w = list[k * 6 + 3], v = list[k * 6 + 4], t = list[k * 6 + 5], y = meshY(x, z) - 0.06 - h * 0.006, rot = rnd() * 6.283, sn = TREE_IS(v) !== 'sec' && zoneW(x, z)[1] > 0.32 + rnd() * 0.36 ? 1 : 0, U = models[0][v].userData;
-                    L.set([x, y, z, h, w, v, t, rot, sn], k * 9); iV.set([v, sn, rot], k * 3);
-                    dummy.position.set(x - ox, y, z - oz); dummy.rotation.set(0, 0, 0); dummy.scale.set(h * w * U.w, h * U.h, h * w * U.w); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); tmpCol.setRGB(t, t * (1.03 - 0.06 * ((rot * 7) % 1)), t * 0.97); im.setColorAt(k, tmpCol);
+                    L.set([x, y, z, h, w, v, t, rot, sn], k * 9); iV.set([v, sn, rot], o * 3);
+                    dummy.position.set(x - ox, y, z - oz); dummy.rotation.set(0, 0, 0); dummy.scale.set(h * w * U.w, h * U.h, h * w * U.w); dummy.updateMatrix(); im.setMatrixAt(o, dummy.matrix); tmpCol.setRGB(t, t * (1.03 - 0.06 * ((rot * 7) % 1)), t * 0.97); im.setColorAt(o++, tmpCol);
                 }
-                nTrees += n; im.position.set(ox, 0, oz); im.frustumCulled = true; im.visible = false; scene.add(im);
-                treeChunks.push({ im, list: L, cx: ox, cz: oz });
+                treeChunks.push({ list: L, cx: (cx + 0.5) * TC, cz: (cz + 0.5) * TC }); }
+                nTrees += S.n; im.position.set(ox, 0, oz); im.frustumCulled = true; im.visible = false; scene.add(im);
+                treeMesh.push({ im, cx: ox, cz: oz });
             });
             TREES.total = nTrees;
+            await stage(8, 'cactus');
             // --- Cactus du désert : tronc et deux bras (géométrie fusionnée, un maillage par bloc de 512 m, visible à moins de 1,3 km) ---
             const cactusGeo = (() => {
                 const parts = [[0, 0.5, 0, 0.5, 1, 0.5, 0], [0.8, 0.45, 0, 0.35, 1.6, 0.35, Math.PI / 2], [1.6, 0.6, 0, 0.34, 0.3, 0.34, 0], [-0.7, 0.58, 0, 0.3, 1.4, 0.3, Math.PI / 2], [-1.4, 0.72, 0, 0.3, 0.28, 0.3, 0]];
@@ -6782,8 +6950,9 @@
             // ====== HERBE ======
             // Près (< 23 m) : brins en 3D, fleurs et cailloux ; plus loin (jusqu'à 72 m) : touffes découpées. Tout rétrécit progressivement vers le bord,
             // où le sol, de même teinte, prend le relais : rien ne surgit. Dalles de 8 m calculées à la demande autour de la caméra.
-            if(SET.grass) {
-                const GQ = SET.grass > 1 ? 1 : 0.5, TT = 8, N_BL = Math.round(210 * GQ), N_TU = Math.round(36 * GQ), N_FL = Math.round(16 * GQ), N_PB = Math.round(20 * GQ), R_NEAR = 24, R_FAR = 74;
+            await stage(9);
+            {
+                const GQ = 1, TT = 8, N_BL = Math.round(210 * GQ), N_TU = Math.round(36 * GQ), N_FL = Math.round(16 * GQ), N_PB = Math.round(20 * GQ), R_NEAR = 24, R_FAR = 74;
                 // Traces : carte de 64 m autour de la voiture (cases de 0,5 m, repliée sur elle-même) ; 255 = herbe couchée, se relève en une dizaine de secondes
                 const PN = 128, pD = new Uint8Array(PN * PN), pTex = new THREE.DataTexture(pD, PN, PN, THREE.LuminanceFormat); pTex.wrapS = pTex.wrapT = THREE.RepeatWrapping; pTex.magFilter = pTex.minFilter = THREE.LinearFilter; pTex.needsUpdate = true;
                 const tuftTex = (() => {
@@ -6903,7 +7072,11 @@
                     }
                     if(pOn > 0) { pOn--; if(++pT % 5 === 0) { for(let o = 0; o < pD.length; o++) if(pD[o]) pD[o] = pD[o] > 2 ? pD[o] - 2 : 0; } pTex.needsUpdate = true; }
                 };
+                let gOld = -1;
                 updateTufts = () => {
+                    const gl = Math.min(SET.grass, GFX.q.grass), part = gl > 1 ? 1 : 0.5;   // densité : réglage du joueur, plafonné par la qualité graphique
+                    if(gl !== gOld) { gOld = gl; kx = 1e9; if(!gl) M.forEach(m => { m.visible = false; }); }
+                    if(!gl) return;
                     const qR = Q.R, qi = Q.i, qd = Q.d, qdist = Q.dist, qt = Q.t;   // la recherche de route sert aussi à la conduite : on la rend intacte
                     press();
                     const cx = Math.floor(camera.position.x / TT), cz = Math.floor(camera.position.z / TT);
@@ -6923,7 +7096,7 @@
                             const n = [0, 0, 0, 0];
                             for(const [x, z, near] of ord) {
                                 const T = cache.get((cx + x + 4000) * 10000 + cz + z + 4000); if(!T) continue;
-                                for(let k = near ? 0 : 3; k < 4; k++) { const d = T.d[k]; if(!d || !d.n || n[k] + d.n > M[k].cap) continue; for(let q = 0; q < 3; q++) M[k].A[q].array.set(d.D[q], n[k] * (q < 2 ? 4 : 2)); n[k] += d.n; }
+                                for(let k = near ? 0 : 3; k < 4; k++) { const d = T.d[k]; const dn = d ? Math.ceil(d.n * part) : 0; if(!dn || n[k] + dn > M[k].cap) continue; for(let q = 0; q < 3; q++) M[k].A[q].array.set(dn === d.n ? d.D[q] : d.D[q].subarray(0, dn * (q < 2 ? 4 : 2)), n[k] * (q < 2 ? 4 : 2)); n[k] += dn; }
                             }
                             M.forEach((m, k) => { m.geometry.instanceCount = n[k]; m.visible = n[k] > 0; m.A.forEach((a, q) => { a.updateRange.count = n[k] * (q < 2 ? 4 : 2); a.needsUpdate = n[k] > 0; }); });
                             if(cache.size > 1500) { let q = 400; for(const key of cache.keys()) { if(q-- <= 0) break; const T = cache.get(key); if(Math.abs(T.x - cx) > 11 || Math.abs(T.z - cz) > 11) cache.delete(key); } }
@@ -6933,6 +7106,7 @@
                 };
             }
 
+            await stage(9, 'trafic');
             // --- Trafic : petites voitures du quotidien (citadine, compacte, berline, break, ludospace) ---
             // Carrosserie « lissée » à partir de sections le long de la voiture (avant = -z) :
             // [position 0..1, bas de caisse, ligne de ceinture, toit, demi-largeur caisse, demi-largeur pavillon (fractions de W/2), type]
@@ -7075,6 +7249,7 @@
             }
             const carGeos = CAR_TYPES.map(T => Object.assign({ body: carBody(T) }, carTrim(T)));
             secAtG = secAt;
+            await stage(9, 'garées');
             // --- Voitures garées : mêmes carrosseries que le trafic, en un seul maillage par modèle (peinture blanche = teinte de la voiture) ---
             if(CITYU.park.length) {
                 const parkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25, envMapIntensity: 1.1 });
@@ -7237,7 +7412,7 @@
                 });
                 t.body.add(g);
                 t.wheels.forEach((wh, k) => {
-                    if(!P.hubs) { wh.piv.visible = false; return; }
+                    if(!P.hubs) { t.noW = true; wh.piv.visible = false; return; }
                     const h = P.hubs[k], w = new THREE.Group();
                     P.parts.forEach(pt => { if(pt.grp === 'w' + k) { const me = new THREE.Mesh(pt.geo, pt.mat); me.castShadow = pt.shadow; w.add(me); } });
                     wh.piv.remove(wh.w); wh.piv.add(w); wh.piv.position.copy(h); wh.w = w;
@@ -7253,18 +7428,19 @@
             }, undefined, (e) => console.warn(C.url + ' non chargé, voitures dessinées conservées', e)));
 
             // --- Fond de carte (2048 px) : relief ombré, courbes de niveau, prairies, forêts, roche, neige, lacs ---
+            await stage(10);
             const MN = 2048, HN = 1024, mc = document.createElement('canvas');
             mc.width = mc.height = MN;
             const mg = mc.getContext('2d', { willReadFrequently: true }), im = mg.createImageData(MN, MN), md = im.data, hcell = 2 * MAP_HALF / HN, mcell = 2 * MAP_HALF / MN;
             const hs = new Float32Array((HN + 1) * (HN + 1));   // altitudes sur une grille 2 fois plus lâche, interpolées
-            for(let j = 0; j <= HN; j++) for(let i = 0; i <= HN; i++) hs[j * (HN + 1) + i] = hAt(i * hcell - MAP_HALF, j * hcell - MAP_HALF);
+            for(let j = 0; j <= HN; due() && await rest(0.7 * j / HN), j++) for(let i = 0; i <= HN; i++) hs[j * (HN + 1) + i] = hAt(i * hcell - MAP_HALF, j * hcell - MAP_HALF);
             const hI = (x, z) => {
                 const u = clamp((x + MAP_HALF) / hcell, 0, HN - 0.001), v = clamp((z + MAP_HALF) / hcell, 0, HN - 0.001), i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, o = j * (HN + 1) + i;
                 return (hs[o] * (1 - fu) + hs[o + 1] * fu) * (1 - fv) + (hs[o + HN + 1] * (1 - fu) + hs[o + HN + 2] * fu) * fv;
             };
             const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
             const LUSH = [104, 132, 78], DRY = [150, 152, 98], FOREST = [52, 82, 52], FOREST2 = [38, 64, 42], ROCK = [138, 130, 120], ROCK2 = [176, 168, 154], SNOW = [244, 246, 249];
-            for(let j = 0; j < MN; j++) for(let i = 0; i < MN; i++) {
+            for(let j = 0; j < MN; due() && await rest(0.7 + 0.3 * j / MN), j++) for(let i = 0; i < MN; i++) {
                 const x = (i + 0.5) * mcell - MAP_HALF, z = (j + 0.5) * mcell - MAP_HALF, o = j * MN + i, h = hI(x, z), e = mcell;
                 const gx = (hI(x + e, z) - hI(x - e, z)) / (2 * e), gz = (hI(x, z + e) - hI(x, z - e)) / (2 * e);
                 // Ombrage : lumière du nord-ouest + lumière zénithale douce, relief exagéré pour la lisibilité
@@ -8141,32 +8317,45 @@
             // Le ciel et l'ombre du soleil suivent la voiture ; les dalles de forêt lointaines sont masquées
             sky.position.set(PL.x, 0, PL.z);
             sunPlace();
-            for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2 && (!c.night || ROADU.uNight.value > 0.01); }
+            const far2 = GFX.q.far * GFX.q.far;
+            for(const c of propChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < c.far2 * far2 && (!c.night || ROADU.uNight.value > 0.01); }
             { const w = ROADU.uNight.value * ROADU.uWet.value > 0.02; for(const [m, x, z] of CITYU.wet) m.visible = w && Math.abs(x - PL.x) < 290 && Math.abs(z - PL.z) < 290; if(CITYU.blinkMat) CITYU.blinkMat.opacity = ROADU.uNight.value * (0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(CITYU.t.value * 2.6), 3)); }
             for(const c of cactusChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 1300 * 1300; }
-            for(const c of treeChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 3650 * 3650; }
-            let tBud = 1; const tW = performance.now();   // une dalle fine à la fois, préparée par tranches de 2 ms : pas d’à-coup (sans attendre à moins de 1 km)
+            for(const c of treeMesh) { const dx = c.cx - PL.x, dz = c.cz - PL.z; c.im.visible = dx * dx + dz * dz < 3900 * 3900; }
+            // Terrain : la dalle manquante la plus proche est calculée par petits morceaux (2 ms par image) : pas d'à-coup, même à 300 km/h
+            let tNext = null, tNd = 1e18;
             for(const c of terrChunks) {
                 const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, lv = d2 < 2250000 ? 0 : d2 < 11560000 ? 1 : 2;
                 if(!c.ms[lv]) {
-                    if(d2 < 1000000) { c.ms[lv] = c.mk(lv); c.job = null; }
-                    else if(tBud > 0) {
-                        if(!c.job || c.jl !== lv) { c.job = c.warm(lv); c.jl = lv; }
-                        let q; do q = c.job.next(); while(!q.done && performance.now() - tW < 2);
-                        if(q.done) { c.ms[lv] = c.mk(lv); c.job = null; }
-                        tBud = 0;
-                    }
+                    if(d2 < 640000 && !c.ms[0] && !c.ms[1]) { c.ms[lv] = c.mk(lv); c.job = null; }   // saut loin de tout ce qui est prêt (réapparition) : tout de suite
+                    else if(d2 < tNd) { tNd = d2; tNext = c; c.want = lv; }
                 }
                 let sh = lv; while(!c.ms[sh]) sh++;
+                if(lv === 0 && sh === 2 && c.ms[1]) sh = 1;
                 c.sh = sh;
                 for(let k = 0; k < 3; k++) if(c.ms[k]) c.ms[k].visible = k === sh;
             }
+            if(tNext) {
+                const c = tNext, tW = performance.now(), bud = tNd < 1440000 ? 4 : 2; if(!c.job || c.jl !== c.want) { c.job = c.gen(c.want); c.jl = c.want; }
+                let q; do q = c.job.next(); while(!q.done && performance.now() - tW < bud);
+                if(q.done) { c.ms[c.want] = q.value; c.job = null; }
+            }
             for(const G of terrGroups) { const all = G.mem.every(c => c.sh === 2); G.m.visible = all; if(all) for(const c of G.mem) c.ms[2].visible = false; }
             // routes : version fine à moins de 800 m, allégée jusqu'à 6,5 km (au-delà, la brume les cache)
-            for(const c of roadChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, near = d2 < c.near2; for(const h of c.his) h.visible = near; c.lo.visible = !near && d2 < c.far2; }
-            for(const h of sites) if(h.grp) { const dx = h.bx - PL.x, dz = h.bz - PL.z; h.grp.visible = dx * dx + dz * dz < 1800 * 1800; }
+            for(const c of roadChunks) { const dx = c.cx - PL.x, dz = c.cz - PL.z, d2 = dx * dx + dz * dz, near = c.near = d2 < c.near2; for(const h of c.his) h.visible = near; c.lo.visible = !near && d2 < c.far2; }
+            for(const F of roadFar) { let far = true, any = false; for(const c of F.mem) { if(c.near) { far = false; break; } any = any || c.lo.visible; } F.m.visible = far && any; if(far && any) for(const c of F.mem) c.lo.visible = false; }
+            // Planques : au-delà de 600 m, seuls les gros volumes restent (accessoires, grillage, halos : invisibles à cette distance)
+            for(const h of sites) if(h.grp) { const dx = h.bx - PL.x, dz = h.bz - PL.z, d2 = dx * dx + dz * dz, nr = d2 < 360000; h.grp.visible = d2 < 1800 * 1800; if(nr !== h.nr) { h.nr = nr; for(const o of h.grp.children) if(!o.castShadow) o.visible = nr; } }
+            // Villes : ombres seulement à portée, enseignes et petits détails masqués de loin
+            for(const C of cities) if(C.cm) { const d = Math.max(C.bx0 - PL.x, PL.x - C.bx1, C.bz0 - PL.z, PL.z - C.bz1), lv = d < 500 ? 0 : d < 1300 ? 1 : 2; if(lv !== C.lv) { C.lv = lv; for(const k in C.cm) { const m = C.cm[k]; m.castShadow = !lv && !/sign|park|pave|lawn/.test(k); if(/sign|park|lawn/.test(k)) m.visible = lv < 2; } if(C.trimM) { C.trimM.castShadow = !lv; C.trimM.visible = lv < 2; } } }
             for(const C of cities) if(C.palms) { const v = Math.hypot(C.x - PL.x, C.z - PL.z) < C.half * 4 + 900; for(const m of C.palms) m.visible = v; }
-            if(modelCity && modelCity.grp) modelCity.grp.visible = Math.hypot(modelCity.x - PL.x, modelCity.z - PL.z) < 4200;
+            if(modelCity && modelCity.grp) {
+                const d = Math.hypot(modelCity.x - PL.x, modelCity.z - PL.z), near = d < 1000; modelCity.grp.visible = d < 4200;
+                if(near !== modelCity.shOn) { modelCity.shOn = near; modelCity.grp.traverse(o => { if(o.isMesh) o.castShadow = near; }); }   // hors de la zone d'ombre : inutile de la redessiner
+            }
+            // Trafic : roues cachées au loin, voitures masquées quand elles ne font plus que quelques pixels
+            for(const t of traffic) { if(!t.m.visible) continue; const d2 = ((t.x - PL.x) ** 2 + (t.z - PL.z) ** 2) / far2; t.body.visible = d2 < 1e6; const w = d2 < 62500; if(w !== t.wOn) { t.wOn = w; for(const wh of t.wheels) if(!t.noW) wh.piv.visible = w; } }
+            if(TREES.mid.length && TREES.sh !== GFX.q.tree) { TREES.sh = GFX.q.tree; for(const m of TREES.mid) m.castShadow = !!GFX.q.tree; }
             treeUni.uTime.value = time; updateTrees();   // le vent dans les arbres, modèles 3D autour de la caméra
             if(waterTex) waterTex.offset.set(time * 0.004, time * 0.0027);
             if(updateTufts) updateTufts();
@@ -9073,48 +9262,94 @@
             if(gameActive || leaving || starting) return;
             starting = true;
             const f = $('fade');
-            f.textContent = 'Chargement du ciel…';
+            f.innerHTML = '<div class="ld"><div class="ld-t"><span id="ld-lab"></span><b id="ld-pc"></b></div><div class="ld-b"><i id="ld-bar"></i></div></div>';
             f.classList.add('on');
             startAudio();
-            // 0) la voiture choisie doit être chargée (sinon on partirait sans voiture) ; si son fichier manque, on prend la Ferrari
-            f.textContent = 'Chargement de la voiture…';
+            setTimeout(() => { window.worldLoading = true; $('lobby').style.visibility = 'hidden'; }, 650);
+            LOAD.bg = false; loadShow();
+            // La voiture choisie doit être chargée (sinon on partirait sans voiture) ; si son fichier manque, on prend la Ferrari
             const carReady = loadCar(carId).catch(() => carId === 'sf90' ? null : loadCar('sf90').then(F => { setPlayerCar(F); return F; }).catch(() => null));
-            // 1) les nuages sont calculés tuile par tuile, 2) puis la carte est construite
-            carReady.then(() => setTimeout(() => bakeClouds(pc => { f.textContent = 'Chargement du ciel… ' + pc + ' %'; }, () => {
-                f.textContent = 'Chargement du territoire…';
-                setTimeout(() => {
-                    $('lobby').style.display = 'none';
-                    const before = new Set(scene.children);
-                    buildWorld();
-                    mergeStatic(before);
-                    // Décor fixe (terrain, routes, arbres, planques, mobilier) : matrices calculées une fois pour toutes
-                    scene.children.forEach(o => { if(!before.has(o) && !o.userData.dyn) freezeObj(o); });
-                    PERF = perfOf();
-                    // Départ dans une planque tirée au hasard (jamais deux fois de suite la même)
-                    let last = -1;
-                    try { last = parseInt(localStorage.getItem('nfsStartHide'), 10); } catch (e) {}
-                    let hk = Math.floor(Math.random() * hides.length);
-                    if(hk === last && hides.length > 1) hk = (hk + 1 + Math.floor(Math.random() * (hides.length - 1))) % hides.length;
-                    if(spawnPick >= 0) hk = spawnPick;   // planque choisie sur la carte du garage
-                    try { localStorage.setItem('nfsStartHide', String(hk)); } catch (e) {}
-                    const H = hides[hk];
-                    placeAtHide(H);
-                    startHide = H;
-                    traffic.forEach(t => { if(!t.reserve && !t.rival) spawnTraffic(t); });
-                    gpSetupWorld();   // défis, heure et météo, dégâts remis à zéro
-                    camMode = SET.cam;
-                    updateGps();
-                    $('ui-layer').classList.add('active');
-                    $('vignette').classList.add('active');
-                    renderHudList();
-                    updateVisuals(0.016); updateCamera(1);
-                    renderer.compile(scene, camera);
-                    clock.getDelta();
-                    gameActive = true;
-                    setTimeout(() => { f.classList.remove('on'); f.textContent = ''; }, 250);
-                }, 80);
-            }), 650));
+            Promise.all([worldGo(), carReady, new Promise(ok => setTimeout(ok, 650))]).then(depart).catch(e => { console.error(e); f.textContent = 'Le chargement a échoué : recharge la page'; });
         };
+        // Monde prêt : on place la voiture, puis on dessine deux images derrière l'écran noir pour que tout soit déjà dans la carte graphique
+        async function depart() {
+            const f = $('fade');
+            await stage(14);
+            PERF = perfOf();
+            // Départ dans une planque tirée au hasard (jamais deux fois de suite la même)
+            let last = -1;
+            try { last = parseInt(localStorage.getItem('nfsStartHide'), 10); } catch (e) {}
+            let hk = Math.floor(Math.random() * hides.length);
+            if(hk === last && hides.length > 1) hk = (hk + 1 + Math.floor(Math.random() * (hides.length - 1))) % hides.length;
+            if(spawnPick >= 0) hk = spawnPick;   // planque choisie sur la carte du garage
+            try { localStorage.setItem('nfsStartHide', String(hk)); } catch (e) {}
+            const H = hides[hk];
+            placeAtHide(H);
+            startHide = H;
+            const near = terrChunks.map(c => [(c.cx - PL.x) ** 2 + (c.cz - PL.z) ** 2, c]).filter(q => q[0] < 2250000 && !q[1].ms[0]);
+            for(let k = 0; k < near.length; k++) { const c = near[k][1], G = c.gen(0); let q; do { q = G.next(); if(due()) await rest(0.6 * k / near.length); } while(!q.done); c.ms[0] = q.value; }
+            traffic.forEach(t => { if(!t.reserve && !t.rival) spawnTraffic(t); });
+            gpSetupWorld();   // défis, heure et météo, dégâts remis à zéro
+            camMode = SET.cam;
+            updateGps();
+            $('lobby').style.display = 'none';
+            $('ui-layer').classList.add('active');
+            $('vignette').classList.add('active');
+            renderHudList();
+            updateVisuals(0.016); updateCamera(1);
+            await rest(0.65); await warmGpu();   // voiture et objets ajoutés depuis la préparation
+            LOAD.k = 14; for(let k = 0; k < 2; k++) { renderFrame(scene, camera); await rest(0.8 + 0.2 * k); }
+            LOAD.f = 1; loadShow();
+            clock.getDelta();
+            gameActive = true;
+            setTimeout(() => { f.classList.remove('on'); setTimeout(() => { if(!leaving) f.textContent = ''; }, 650); }, 200);
+        }
+        let worldP = null;
+        const worldGo = () => worldP || (worldP = prepWorld());
+        async function prepWorld() {
+            await villeReady;
+            LOAD.t = performance.now();
+            const before = new Set(scene.children);
+            await buildWorld();
+            await stage(11);
+            await mergeStatic(before);
+            // Décor fixe (terrain, routes, arbres, planques, mobilier) : matrices calculées une fois pour toutes
+            await eachS(scene.children.slice(), o => { if(!before.has(o) && !o.userData.dyn) freezeObj(o); });
+            await stage(12);
+            await new Promise(ok => bakeClouds(pc => { LOAD.f = pc / 100; if(!LOAD.bg) loadShow(); }, ok));
+            LOAD.t = performance.now();
+            await stage(13); await warmGpu();
+            LOAD.done = performance.now();
+        }
+        // Prépare la carte graphique d'avance : programmes compilés en parallèle par le pilote (sans bloquer la page), textures envoyées une par une
+        const warmed = new WeakSet();
+        async function warmGpu() {
+            const gl = renderer.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile'), mats = new Map(), old = new Set(renderer.info.programs);
+            scene.traverse(o => { if(o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { const k = o.isInstancedMesh ? 'i' : 'n'; if(!warmed.has(m)) mats.set(m.uuid + k, o); }); });
+            const objs = [...new Set(mats.values())];
+            // Pendant la compilation, three.js demanderait la liste des variables de chaque programme, ce qui attend le pilote : elle est relue ensuite
+            const hold = (on) => { if(!ext) return; if(on) gl.getProgramParameter = function (p, n) { return n === gl.ACTIVE_UNIFORMS ? 0 : WebGL2RenderingContext.prototype.getProgramParameter.call(gl, p, n); }; else delete gl.getProgramParameter; };
+            const part = Object.create(scene); part.traverseVisible = (fn) => scene.traverseVisible(fn);
+            for(let k = 0; k < objs.length; k += 2) {
+                part.traverse = (fn) => { fn(objs[k]); if(objs[k + 1]) fn(objs[k + 1]); };
+                hold(true); try { renderer.compile(part, camera); } finally { hold(false); }
+                if(due()) await rest(0.3 * k / objs.length);
+            }
+            const all = new Set(); objs.forEach(o => (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { all.add(m); warmed.add(m); }));
+            // textures
+            const tex = new Set(); all.forEach(m => { const U = renderer.properties.get(m).uniforms || {}; for(const q in U) { const v = U[q] && U[q].value; if(v && v.isTexture) tex.add(v); } for(const q in m) if(m[q] && m[q].isTexture) tex.add(m[q]); });
+            let n = 0; for(const t of tex) { n++; if(t.isCubeTexture || t.isDataTexture3D || t.isDataTexture2DArray || !t.version || !t.image) continue; renderer.initTexture(t); if(due()) await rest(0.3 + 0.4 * n / tex.size); }
+            if(!ext) return;
+            const neu = renderer.info.programs.filter(p => !old.has(p)), t0 = performance.now();
+            for(let k = 0; k < neu.length; k++) {
+                while(!gl.getProgramParameter(neu[k].program, ext.COMPLETION_STATUS_KHR) && performance.now() - t0 < 60000) { await new Promise(r => setTimeout(r, 15)); await rest(0.7 + 0.3 * k / neu.length); }
+                const Uni = neu[k].getUniforms().constructor, real = new Uni(gl, neu[k].program); neu[k].getUniforms = () => real;
+                if(due()) await rest(0.7 + 0.3 * k / neu.length);
+            }
+            all.forEach(m => { const P = renderer.properties.get(m); if(P.currentProgram) P.uniformsList = P.currentProgram.getUniforms().constructor.seqWithValue(P.currentProgram.getUniforms().seq, P.uniforms); });
+        }
+        // Au garage, le monde se prépare déjà en arrière-plan, une fois l'écran d'accueil passé
+        setTimeout(worldGo, 2600);
 
         // ====================================================================================================
         // ====== NOUVEAUTÉS DE GAMEPLAY : police, défis chronométrés, jour / nuit et météo, dégâts visibles, mode photo, succès ======
@@ -9311,9 +9546,9 @@
             if(TOD.envT <= 0 && (Math.abs(k - TOD.envK) > 0.06 || Math.abs(dull - TOD.envR) > 0.12 || Math.abs(el - TOD.envE) > 4 && el > -8)) { TOD.envT = 2.5; TOD.envK = k; TOD.envR = dull; TOD.envE = el; skyEnv(); }
         }
         // Zone d'ombre : décalée vers l'avant de la voiture, et calée sur la grille de la carte d'ombre pour que les bords ne scintillent pas en roulant
-        const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shC = new THREE.Vector3(), SH_TX = 170 / 2048;
+        const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shC = new THREE.Vector3();
         function sunPlace() {
-            const L = TOD.L; shC.set(PL.x - Math.sin(camYaw) * 42, PL.y, PL.z - Math.cos(camYaw) * 42);
+            const L = TOD.L, R = GFX.q.shR, SH_TX = 2 * R / GFX.q.sh, fw = R * 0.5; shC.set(PL.x - Math.sin(camYaw) * fw, PL.y, PL.z - Math.cos(camYaw) * fw);
             shX.set(L.z, 0, -L.x).normalize(); shY.crossVectors(L, shX);
             const a = shC.dot(shX), b = shC.dot(shY); shC.addScaledVector(shX, Math.round(a / SH_TX) * SH_TX - a).addScaledVector(shY, Math.round(b / SH_TX) * SH_TX - b);
             sunLight.target.position.copy(shC); sunLight.position.copy(shC).addScaledVector(L, 240);
@@ -10317,7 +10552,7 @@
             U.uSat.value = 1.1 + 0.06 * zw[2] - 0.08 * zw[1] - 0.12 * WX.rain;
             U.uCon.value = 0.32 + 0.08 * zw[2] - 0.05 * zw[1] - 0.12 * n;
             U.uToe.value.set(0.010 + 0.004 * n, 0.012 + 0.008 * n, 0.016 + 0.020 * n);
-            U.uBloom.value = (0.24 + 0.4 * n + 0.1 * WX.fog) * (SET.fx === 1 ? 0.8 : 1);
+            U.uBloom.value = (0.24 + 0.4 * n + 0.1 * WX.fog) * (Math.min(SET.fx, GFX.q.fx) === 1 ? 0.8 : 1);
             U.uVig.value = 0.24 + 0.05 * FX.speed + 0.05 * FX.nitro;
         }
         function animate() {

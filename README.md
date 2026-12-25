@@ -27,7 +27,7 @@ Dans le garage : flèches `↑` `↓` pour naviguer, `Entrée` pour valider, `É
 
 ### Réglages (garage → Réglages)
 
-Sensibilité de la direction (1 à 10), effets visuels (désactivés / légers / complets), réactivité du stick, vibrations, caméra au départ, volume général, volumes séparés du moteur, des effets et de la musique, herbe en volume (désactivée / légère / dense), mini-carte (suit la voiture ou nord en haut), heure (jour et nuit, toujours le jour, la nuit, l'aube ou le couchant) et météo (variable, toujours sec, pluie, brouillard). Les réglages sont mémorisés.
+**Qualité graphique** (Automatique / Basse / Moyenne / Élevée : finesse, lissage des bords, ombres, herbe et portée du décor ; en automatique, le jeu choisit selon la carte graphique puis s'adapte à la fluidité), sensibilité de la direction (1 à 10), effets visuels (désactivés / légers / complets), réactivité du stick, vibrations, caméra au départ, volume général, volumes séparés du moteur, des effets et de la musique, herbe en volume (désactivée / légère / dense), mini-carte (suit la voiture ou nord en haut), heure (jour et nuit, toujours le jour, la nuit, l'aube ou le couchant) et météo (variable, toujours sec, pluie, brouillard). Les réglages sont mémorisés.
 
 ### Carte (`M`)
 
@@ -128,4 +128,9 @@ Dans le script de `index.html` :
 - Antialiasing fait une seule fois, dans la cible de rendu multiéchantillonnée (aussi quand les effets visuels sont désactivés).
 - Résolution dynamique : sous 49 images/s, le rendu devient un peu moins fin (jusqu'à 55 %), puis remonte (`dynRes`).
 - Chargement plus rapide : cache des hauteurs du terrain, mini-carte de la ville dessinée plus vite, pas d'attente sur la compilation des shaders.
+- Monde préparé en arrière-plan dès le garage (au plus un tiers du temps de chaque image), puis à pleine vitesse derrière une vraie barre de progression une fois la partie lancée (`stage`, `rest`, `eachS`, `worldGo`, `depart`).
+- Relief calculé environ deux fois plus vite, à hauteurs identiques : bruit gardé en table (`hlat`), points de route rangés dans des grilles directes (`gridOf`).
+- Dalles de terrain calculées par morceaux de 2 ms par image (`terrGen`) : pas d'à-coup à 300 km/h.
+- Moins d'appels de dessin : planques fusionnées par matière (`mergeGrp`), routes lointaines par carré de 3 km (`roadFar`), arbres lointains par carré de 1 km, détails des villes et des voitures masqués de loin. Hors ombres, sur 27 points de route et 20 points de ville : 303 au pire (206 en médiane) et 406 au pire (213 en médiane), contre 506 et 551 avant.
+- Trois niveaux de qualité (`QLV`) et changement automatique dans `dynRes`.
 
