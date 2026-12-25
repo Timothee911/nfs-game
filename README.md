@@ -15,6 +15,7 @@ Ouvre `index.html` dans un navigateur récent (Chrome, Edge, Firefox). Une conne
 | `Q` / `D` ou `←` / `→` | Tourner |
 | `Espace` | Frein à main (drift) ; un coup de frein bref en braquant fort lance aussi un drift |
 | `Maj` ou `N` | Nitro |
+| `F` | Ouvrir / fermer **EasyDrive** (menu en roulant, voir plus bas) |
 | `M` ou `Tab` | Ouvrir / fermer la carte (met le jeu en pause) |
 | `C` | Changer de caméra (poursuite / capot) |
 | `E` | Lancer la course ou le défi dont tu es sur le départ |
@@ -29,6 +30,14 @@ Dans le garage : flèches `↑` `↓` pour naviguer, `Entrée` pour valider, `É
 
 **Qualité graphique** (Automatique / Basse / Moyenne / Élevée : finesse, lissage des bords, ombres, herbe et portée du décor ; en automatique, le jeu choisit selon la carte graphique puis s'adapte à la fluidité), sensibilité de la direction (1 à 10), effets visuels (désactivés / légers / complets), réactivité du stick, vibrations, caméra au départ, volume général, volumes séparés du moteur, des effets et de la musique, herbe en volume (désactivée / légère / dense), mini-carte (suit la voiture ou nord en haut), heure (jour et nuit, toujours le jour, la nuit, l'aube ou le couchant) et météo (variable, toujours sec, pluie, brouillard). Les réglages sont mémorisés.
 
+### EasyDrive (`F`, croix directionnelle ou clic sur le logo)
+
+Menu incrusté en haut à gauche, utilisable en roulant : le jeu ne se met pas en pause. Il liste, du plus proche au plus loin par la route, les **planques**, les **courses et défis** (avec tes médailles), les **ateliers** et les **radars** (ceux jamais flashés d'abord). En choisir un fixe le GPS : itinéraire vert, repère sur la mini-carte et la grande carte, distance qui descend. On y trouve aussi l'avancement de la **speedliste** et les outils (caméra, replacer, carte, photo, son, garage). « Arrêter le guidage » revient à la planque la plus proche.
+
+- Clavier : flèches pour choisir, `→` valider, `←` retour, ou `1` à `6` pour prendre une ligne directement (`7` : suite, `0` : retour).
+- Si tu conduis aux flèches, elles restent à la voiture : sers-toi des chiffres.
+- Le menu se ferme seul après 12 s sans y toucher.
+
 ### Carte (`M`)
 
 Carte plein écran : molette, `+` / `-` ou gâchettes pour zoomer, glisser, `ZQSD` / flèches ou stick pour se déplacer, `C` ou Croix pour recentrer sur la voiture.
@@ -39,7 +48,8 @@ Carte plein écran : molette, `+` / `-` ou gâchettes pour zoomer, glisser, `ZQS
 |---|---|
 | Gâchette droite (RT / R2) | Accélérer (progressif) ; démarre aussi le moteur |
 | Gâchette gauche (LT / L2) | Freiner, puis marche arrière (progressif) |
-| Stick gauche ou croix directionnelle | Tourner (progressif) |
+| Stick gauche | Tourner (progressif) |
+| Croix directionnelle | Haut ou bas : ouvrir EasyDrive, puis choisir ; droite : valider ; gauche : retour (menu fermé, gauche / droite tournent la voiture) |
 | Carré (PlayStation) / X (Xbox) | Frein à main (drift) |
 | Croix (PlayStation) / A (Xbox) | Nitro |
 | Triangle / Y | Replacer la voiture |
@@ -75,6 +85,7 @@ Dans le garage : croix ou stick pour naviguer, Croix / A pour valider, Rond / B 
 - **Trafic** : 14 petites voitures du quotidien en 5 modèles (citadine, compacte, berline, break, ludospace), aux couleurs courantes, avec vitres, jantes, passages de roues, feux, rétroviseurs, joints de portes et plaques. Elles sont posées sur leurs 4 roues avec une ombre de contact : les roues tournent, les roues avant braquent et la caisse bouge sur sa suspension. Elles gardent leurs distances (une voiture qui en rattrape une autre ralentit derrière elle), tournent aux carrefours sans saut de position et font demi-tour au bout d'une impasse. Les chaussées ne sont plus surélevées selon leur numéro (jusqu'à près d'un mètre sur les dernières routes) : voitures du trafic, police et joueur sont posés à fleur de route au lieu de s'y enfoncer. À Port Rimal, la voiture suit la hauteur de la rue sous les ponts et passerelles (au lieu d'être projetée dessus ou bloquée), les murs relevés dans le modèle n'arrêtent plus la voiture sur la chaussée, la pente prise en compte est celle du sol réel, et les rampes impossibles relevées dans le fichier sont corrigées. Aux carrefours, elles ralentissent, cèdent le passage et suivent une courbe d'une voie à l'autre (`planTurn`, `stepTurn`) ; elles apparaissent hors de ta vue (`seen`).
 - **Séries de points** : haute vitesse (plus de 250 km/h), drift, frôlement du trafic, contresens et radars alimentent une série. Le multiplicateur monte jusqu'à ×5, puis la série est encaissée en SP après 4 s sans figure. Un accident la fait perdre.
 - **Routes** : l'enrobé change selon la zone (attribut `aS` : désert, montagne, ville) et par sections d'âges différents, avec joints de reprise, fissures pontées au bitume et traces de freinage avant les arrêts. En ville : caniveaux en béton, grilles d'égout, plaques de fonte, bordures de granit et lignes jaunes près des carrefours. Dans le désert, le sable mord sur la chaussée ; en montagne, névés et gravier gris sur l'accotement. Bandes rugueuses au bord des quatre voies et des routes de montagne. Trois glissières (`RAILS`) : muret de béton sur les quatre voies, double rondin de bois en montagne, acier ailleurs. Là où deux rues se superposent, celle du dessous passe 12 cm plus bas. Tout est calculé dans le shader de la chaussée (`patchRoadShader`).
+- **Bord des villes** : les dalles s'arrêtent au pied des derniers immeubles, puis viennent potagers, vergers, prés, serres et haies (enclos de terre et palmeraies à Qasr Al Sahra), de moins en moins serrés vers la campagne. Les routes d'entrée traversent un faubourg de 260 m : maisons avec allée, arbres d'alignement, lampadaires, panneau au nom de la ville (barré à la sortie), limitation à 50 et muret d'entrée fleuri. Code : `C.gates`, `R.sub`, `SUBK`, `paveAt`, `lotAt`
 - **Chaussée lisse** : la hauteur sous la voiture est lue en continu sur le profil de la route (plus de petits creux tous les 8 m), les sommets et les creux sont arrondis, et une suspension verticale amortit les raccords.
 - **Carrefours et marquages** : 120 carrefours reconstruits d'un seul tenant (coins arrondis, lignes de stop, flèches, passages piétons et trottoirs arrondis en ville). Le marquage est calculé au pixel : net de près comme de loin. Le bitume ne répète plus son motif, devient mouillé sous la pluie, et la nuit les plots, balises et panneaux de virage renvoient la lumière.
 - **Radars** : 20 radars à flasher, avec ta meilleure vitesse mémorisée.
