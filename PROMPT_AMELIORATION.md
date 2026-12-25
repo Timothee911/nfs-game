@@ -100,7 +100,7 @@ Reprends le son du moteur (`startAudio`, `updateAudio`, `playStarter`).
 - Réglage de qualité Bas / Moyen / Élevé / Automatique dans les options.
 - Chargement plus court, avec une vraie barre de progression.
 
-## Étape 11 : petits bugs et finitions
+## Étape 11 : petits bugs et finitions (faite)
 
 - Parcours toutes les routes avec un test automatique. Relève et corrige les blocages, sauts, murs invisibles, objets flottants ou enfoncés et surfaces qui scintillent.
 - Circulation : pas de voitures qui se traversent, se bloquent, apparaissent sous mes yeux ou roulent à côté de la route.

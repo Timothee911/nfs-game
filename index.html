@@ -33,7 +33,7 @@
             font-family: 'Barlow Condensed', 'Arial Narrow', 'Segoe UI', sans-serif; color: #f4f4f0; text-shadow: 0 1px 3px rgba(0,0,0,0.75); }
         #ui-layer.active, #vignette.active { display: block; }
         #ui-layer svg { display: block; }
-        .h-easy { position: absolute; left: 7.2em; top: 4.4em; display: flex; align-items: center; gap: 2.2em; }
+        .h-easy { position: absolute; left: 7.2em; top: 5.6em; display: flex; align-items: center; gap: 2.2em; }
         .h-easy svg { width: 2.5em; height: 2.5em; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
         .h-easy b { font-size: 2em; font-weight: 600; letter-spacing: 0.04em; }
         .h-zone { position: absolute; left: 7.2em; top: 16.6em; display: flex; align-items: center; gap: 2.4em; }
@@ -58,7 +58,7 @@
         .h-heat svg { width: 0.9em; height: 0.9em; fill: none; stroke: currentColor; stroke-width: 2.2; }
         .h-sp { display: inline-flex; align-items: center; gap: 0.5em; color: #f6c21c; }
         .h-sp b { font-size: 2.1em; font-weight: 600; font-variant-numeric: tabular-nums; }
-        .h-sp i { padding: 0 0.3em; font: 700 1.05em/1.35 'Barlow', sans-serif; font-style: normal; color: #1c1a12; background: #f6c21c; border-radius: 0.2em; text-shadow: none; }
+        .h-sp i { padding: 0 0.3em; font: 700 max(10px, 1.05em)/1.35 'Barlow', sans-serif; font-style: normal; color: #1c1a12; background: #f6c21c; border-radius: 0.2em; text-shadow: none; }
         .h-chain { position: absolute; left: 50%; top: 14.2em; transform: translateX(-50%); display: flex; align-items: center; gap: 1.2em; opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
         .h-chain.on { opacity: 1; }
         .h-chain .l { text-align: right; }
@@ -93,7 +93,7 @@
         .h-dash { position: absolute; right: 5em; bottom: 2.6em; width: 31em; }
         .h-dash svg { width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.55)); }
         .h-dash text { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; fill: #f4f4f0; text-anchor: middle; }
-        #h-hint { position: absolute; left: 50%; bottom: 2.6em; transform: translateX(-50%); padding: 0.5em 1.6em; font-size: 1.7em; font-weight: 600; white-space: nowrap; background: rgba(12,13,16,0.6); opacity: 0; transition: opacity 0.3s; }
+        #h-hint { position: absolute; left: 0; right: 0; bottom: 1.6em; width: fit-content; max-width: calc((100vw - 70 * var(--u)) / 1); box-sizing: border-box; margin: 0 auto; translate: calc(-4.7 * var(--u)) 0; padding: 0.5em 1.2em; font-size: 1.7em; line-height: 1.3; text-align: center; font-weight: 600; background: rgba(12,13,16,0.6); opacity: 0; transition: opacity 0.3s; }
         #h-hint.on { opacity: 1; }
         #h-hint kbd { display: inline-block; min-width: 1.5em; margin: 0 0.15em; padding: 0 0.4em; border-radius: 0.3em; background: #ececec; color: #111; font: 700 0.75em/1.5 'Barlow', sans-serif; text-align: center; text-shadow: none; vertical-align: 0.1em; }
         #h-wreck { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 6em; font-weight: 700; letter-spacing: 0.06em; color: #ff5a3c; opacity: 0; transition: opacity 0.3s; }
@@ -230,7 +230,7 @@
         #lobby .gx-heat { display: inline-flex; align-items: center; gap: 3px; color: var(--gx-heat); font-weight: 600; }
         #lobby .gx-heat svg { width: 0.9em; height: 0.9em; fill: none; stroke: currentColor; stroke-width: 2; }
         #lobby .gx-id-sp { margin-top: 2px; color: var(--gx-gold); font: 600 clamp(15.6px, 2.5vh, 25.4px)/1.1 var(--gx-cond); }
-        #lobby .gx-id-sp em { margin-left: 6px; padding: 0 4px; font: 700 0.5em/1.5 'Barlow', sans-serif; font-style: normal; vertical-align: middle; border: 1.5px solid var(--gx-gold); border-radius: 3px; }
+        #lobby .gx-id-sp em { margin-left: 6px; padding: 0 4px; font: 700 max(10px, 0.5em)/1.5 'Barlow', sans-serif; font-style: normal; vertical-align: middle; border: 1.5px solid var(--gx-gold); border-radius: 3px; }
         #lobby .gx-lvl { margin-right: 14px; color: #f2f0ea; font: 500 0.72em/1 var(--gx-cond); text-transform: uppercase; display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
         #lobby .gx-lvl b { font-weight: 600; font-size: 1.25em; }
         #lobby .gx-lvl > i { display: inline-block; width: 46px; height: 4px; background: rgba(255,255,255,0.18); }
@@ -492,6 +492,25 @@
         #lobby .ach-ul li.done em { color: #9fe3ad; }
         #lobby .ach-bar { grid-column: 1 / -1; position: relative; height: 3px; margin-top: 0.6vh; background: rgba(255,255,255,0.14); }
         #lobby .ach-bar b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gx-gold); }
+        /* Téléphone couché : tout est un peu plus gros, les blocs de droite remontent pour ne pas toucher le compteur */
+        @media (max-height: 480px) {
+            #ui-layer { --u: 8px; }
+            .h-top { top: 1.4em; } .h-chain { top: 9em; } #mission-toast { top: 14.8em; padding: 0.4em 2em; }
+            .h-pos { top: 1.4em; } .h-env { display: none; } .h-event { top: 10.4em; width: 24em; padding: 0.5em 1.1em 0.6em; } .h-event > span { font-size: 2.6em; }
+            .h-gps { top: 10em; } #minimap { width: 17em; height: 17em; } .h-dash { width: 22em; } .h-prompt { bottom: 6.6em; }
+            #h-hint { font-size: 1.4em; }
+        }
+        /* Téléphone debout : les blocs s'empilent au lieu de se recouvrir */
+        @media (max-aspect-ratio: 4/5) {
+            #ui-layer { --u: clamp(7px, 2.2vw, 13px); }
+            .h-top { left: auto; right: 1.4em; transform: none; top: 1.2em; min-width: 22em; height: 5.4em; }
+            .h-pos { right: 1.4em; top: 8em; } .h-env { right: 1.4em; top: 12em; } .h-gps { left: 1.4em; top: 9em; }
+            .h-chain { top: 21em; } #mission-toast { top: 28em; } .h-event { right: 1.4em; top: 39em; }
+            #minimap { left: 1em; bottom: 2.6em; width: 17em; height: 17em; } .h-dash { right: 1em; width: 23em; }
+            .h-prompt { bottom: 22em; max-width: 92vw; box-sizing: border-box; } #h-hint { bottom: 15em; max-width: 94vw; translate: none; font-size: 1.5em; }
+            .h-count { font-size: 9em; } #h-busted { font-size: 5em; }
+        }
+
         #lobby li.done .ach-bar b { background: #52e06c; }
         #lobby .ach-ev { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; margin-right: 0.6em; border-radius: 50%; color: #0d0f12; font: 700 0.75em/1 var(--gx-cond); font-style: normal; vertical-align: 0.1em; }
         @media (max-width: 900px) { #lobby .ach-left, #lobby .ach-right { left: 16px; right: 16px; width: auto; } #lobby .ach-right { display: none; } }
@@ -510,6 +529,19 @@
             #lobby .gx-tile { flex-basis: 18vw; }
             #lobby .gx-cols { grid-template-columns: 1fr; }
             #lobby .gx-col:not(.sel) { display: none; }
+        }
+        /* Liste des réglages : défile quand l'écran est trop bas */
+        #lobby .gx-set { max-height: calc(100vh - var(--H) - var(--F) - 5vh); box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; }
+        @media (max-width: 600px) {
+            #lobby .gx-id-name, #lobby .gx-note { display: none; }
+            #lobby .gx-title { min-width: 0; } #lobby .gx-title h1 { font-size: 20px; }
+            #lobby .gx-menu { top: calc(var(--H) + 2vh); } #lobby .gx-item { height: 4.6vh; font-size: 19px; }
+            #lobby .gx-objectives { max-height: calc(100vh - var(--H) - var(--F) - 48vh); overflow-y: auto; }
+            #lobby .cu-cats { width: calc(100% - 32px); } #lobby .cu-bar { left: 16px; right: 16px; width: auto; transform: none; }
+            #lobby .cu-head { flex-wrap: wrap; row-gap: 8px; } #lobby .pl-in input { width: 7em; }
+            #lobby .pl-styles { flex-wrap: wrap; } #lobby .pl-styles button { flex: 1 0 27%; }
+            #lobby .gm-help { right: 16px; }
+            #lobby { --IB: calc(var(--F) + 6px); } #lobby .gx-title { margin-right: 12px; } #lobby .gx-title h1 { font-size: 18px; } #lobby .cu-opts { overflow-x: auto; }
         }
 
     </style>
@@ -2520,6 +2552,7 @@
                 + (r.action ? '' : '<span class="gx-chooser"><button type="button" class="l" data-step="-1" aria-label="Moins"></button>'
                 + (r.min !== undefined ? '<i class="gx-meter"><b style="width:' + ((SET[r.k] - r.min) / (r.max - r.min) * 100) + '%"></b></i>' : '') + '<b>' + setVal(r) + '</b><button type="button" class="r" data-step="1" aria-label="Plus"></button></span>') + '</div>').join('');
             $('set-desc').textContent = SET_ROWS[setSel].desc;
+            const sr = $('set-rows').children[setSel]; if(sr && sr.scrollIntoView) sr.scrollIntoView({ block: 'nearest' });
         }
         function changeSetting(step) {
             const r = SET_ROWS[setSel];
@@ -3151,9 +3184,10 @@
                 const L = lakes[k], dx = x - L.x, dz = z - L.z, d2 = dx * dx + dz * dz;
                 if(d2 < L.r * L.r) { const d = Math.sqrt(d2) / L.r, w = 1 - sstep(0.6, 1, d); h += (L.level - 9 + 9.8 * sstep(0.3, 0.72, d) - h) * w; }
             }
-            if(CORR.size) h = corrAt(x, z, h);
             h += zoneRelief(x, z) * (1 - cw);
+            if(CORR.size) h = corrAt(x, z, h);   // après le relief des zones : il ajoutait des creux et des bosses sur les raccords
             if(MCORR.size) h = mcorrAt(x, z, h);
+            if(FGRID) h = fixAt(x, z, h);
             return h;
         }
         // Distance à la route la plus proche (grille de 64 m, plafonnée à 1 200 m) : les massifs s'élèvent à partir des routes, qui passent dans les vallées
@@ -3197,7 +3231,7 @@
         const MC_N = 1024, MNEAR = new Uint8Array(MC_N * MC_N);   // cellules de 32 m à moins de 4 cellules d'un point de MCORR (test rapide)
         const MC_R = new Int32Array(8), MC_I = new Int32Array(8), MC_D = new Float64Array(8);   // routes proches du point étudié (numéro, échantillon, distance²)
         // Une fois le relief figé, les deux listes de points de route passent dans des grilles directes : plus de recherche par clé
-        let MGRID = null, CGRID = null;
+        let MGRID = null, CGRID = null, FGRID = null;
         function gridOf(M, reach) {
             const id = new Int32Array(MC_N * MC_N), near = new Uint8Array(MC_N * MC_N), L = [null];
             M.forEach((a, k) => {
@@ -3237,13 +3271,14 @@
             let y = sy / sw, ps = 0, py = 0, pd = 1e18;
             for(let q = 0; q < nr; q++) {
                 const R = roads[MC_R[q]], i0 = MC_I[q], a = Math.max(0, i0 - 2), b = Math.min(R.px.length - 1, i0 + 2);
-                let bd = 1e18, by = 0;
+                let bd = 1e18, by = 0, bIn = false;
                 for(let i = a; i < b; i++) {
                     // position entre les deux échantillons, mesurée le long de la direction de la route : reste régulière dans les virages
                     const u = (x - R.px[i]) * R.tx[i] + (z - R.pz[i]) * R.tz[i], v = (R.px[i + 1] - x) * R.tx[i + 1] + (R.pz[i + 1] - z) * R.tz[i + 1];
                     const t = u <= 0 ? 0 : v <= 0 ? 1 : u / (u + v);
                     const ex = x - R.px[i] - (R.px[i + 1] - R.px[i]) * t, ez = z - R.pz[i] - (R.pz[i + 1] - R.pz[i]) * t, d2 = ex * ex + ez * ez;
-                    if(d2 < bd) { bd = d2; by = R.prof[i] + (R.prof[i + 1] - R.prof[i]) * t; }
+                    // le tronçon en face duquel on se trouve passe d'abord : choisir au plus près faisait une marche de quelques mm entre deux tronçons
+                    const isIn = u >= 0 && v > 0; if(isIn !== bIn ? isIn : d2 < bd) { bIn = isIn; bd = d2; by = R.prof[i] + (R.prof[i + 1] - R.prof[i]) * t; }
                 }
                 const w = 1 / ((bd + 4) * (bd + 4)) * (1 - sstep(20, 26, Math.sqrt(bd)));
                 ps += w; py += w * by; if(bd < pd) pd = bd;
@@ -3368,7 +3403,7 @@
                 if(!best || bad < best.bad) best = Object.assign(C, { bad, k, J, Ew, nx, nz });
                 if(bad === 0) break;
             }
-            if(best.bad === 0) {} else console.warn('Ville 3D : emprise proche d’une route (' + best.bad + ')');
+            if(best.bad > 3) console.warn('Ville 3D : emprise proche d’une route (' + best.bad + ')');   // une case de 60 m un peu près d'une route : sans effet
             const C = best, hJ = hills(C.J[0], C.J[1]);
             C.my = hJ - VG_EH;   // l'entrée est posée à la hauteur naturelle du terrain au carrefour
             Object.assign(C, { name: D.name, model: true, metro: false, R, i0: C.k, half: 120, B: 420, streets: [], level: hJ });
@@ -3578,6 +3613,37 @@
             const w = 1 - sstep(hw + 2, hw + 55, Math.sqrt(best));
             return w > 0 ? h + (y - h) * w : h;
         }
+        // Raccords, bretelle et rues nouvelles de la ville 3D : pentes adoucies d'un carrefour à l'autre (cassures de 20 % et marches de 15 cm supprimées).
+        // Aux carrefours, la hauteur ne change pas : le poids de la correction y tombe à zéro.
+        function smoothLinks(list) {
+            const M = new Map();
+            const todo = list.map(R => {
+                const n = R.px.length, y = new Float64Array(n), pin = new Uint8Array(n);
+                for(let i = 0; i < n; i++) { y[i] = hAt(R.px[i], R.pz[i]); if(i < 3 || i > n - 4) pin[i] = 1; }
+                for(const S of roads) { if(S === R || !S.px.length) continue; const lim = (S.hw + 3) ** 2; for(let q = 0; q < S.px.length; q++) { const x = S.px[q], z = S.pz[q]; if(Math.abs(x - R.px[n >> 1]) > R.len || Math.abs(z - R.pz[n >> 1]) > R.len) continue; for(let i = 0; i < n; i++) if((x - R.px[i]) ** 2 + (z - R.pz[i]) ** 2 < lim) pin[i] = 1; } }
+                for(let it = 0; it < 90; it++) { let a = y[0]; for(let i = 1; i < n - 1; i++) { const b = y[i]; if(!pin[i]) y[i] = b * 0.5 + (a + y[i + 1]) * 0.25; a = b; } }
+                const w = new Float64Array(n).fill(1); for(let i = 0; i < n; i++) if(pin[i]) for(let q = Math.max(0, i - 4); q <= Math.min(n - 1, i + 4); q++) w[q] = Math.min(w[q], sstep(0, 4, Math.abs(q - i)));
+                return [R, y, w];
+            });
+            for(const [R, y, w] of todo) for(let i = 0; i < y.length; i++) { const k = Math.floor(R.px[i] / 32) * 4096 + Math.floor(R.pz[i] / 32); let a = M.get(k); if(!a) M.set(k, a = []); a.push(R.px[i], R.pz[i], y[i], R.hw, w[i]); }
+            FGRID = gridOf(M, 2);
+        }
+        function fixAt(x, z, h) {
+            const gi = Math.floor(x / 32) + MC_N / 2, gj = Math.floor(z / 32) + MC_N / 2;
+            if(gi < 3 || gj < 3 || gi >= MC_N - 3 || gj >= MC_N - 3 || !FGRID.near[gj * MC_N + gi]) return h;
+            let best = 1e18, sw = 0, sy = 0, sh = 0, sk = 0;
+            for(let a = -2; a <= 2; a++) for(let b = -2; b <= 2; b++) {
+                const L = FGRID.L[FGRID.id[(gj + b) * MC_N + gi + a]]; if(!L) continue;
+                for(let k = 0; k < L.length; k += 5) {
+                    const dx = x - L[k], dz = z - L[k + 1], d2 = dx * dx + dz * dz; if(d2 > 1200) continue;
+                    if(d2 < best) { const f = Math.exp((d2 - best) / 30); sw *= f; sy *= f; sh *= f; sk *= f; best = d2; }
+                    const w = Math.exp((best - d2) / 30); sw += w; sy += w * L[k + 2]; sh += w * L[k + 3]; sk += w * L[k + 4];
+                }
+            }
+            if(!sw) return h;
+            const hw = sh / sw, w = (1 - sstep(hw + 1.5, hw + 16, Math.sqrt(best))) * sk / sw;
+            return w > 0 ? h + (sy / sw - h) * w : h;
+        }
         function connectModelCity(C) {
             const W2 = (p) => mToW(C, p[0], p[1]), N = VNET.nodes, deg = new Array(N.length).fill(0), ends = [];
             // impasses du réseau de la ville : bout d'arête de degré 1, dont le prolongement sort de l'emprise
@@ -3704,6 +3770,7 @@
             console.log('Routes de la carte : ' + IMG_ROADS.length + ' tronçons, ' + (IMG_ROADS.reduce((s, R) => s + R.len, 0) / 1000).toFixed(0) + ' km, déblai/remblai max ' + cutMax.toFixed(0) + ' m');
         })();
         cities.forEach(C => { if(C.model) connectModelCity(C); });
+        smoothLinks(roads.filter(R => !R.ghost && (R.conn || R.city && R.city.model)));
 
         // Grille de recherche : route la plus proche d'un point (voiture, arbres, trafic)
         const CELL = 40, grid = new Map(), gR = [], gI = [];
@@ -3739,7 +3806,8 @@
         // Carrefours : pas de glissière, pas d'arbre, pas de poteau à proximité d'une autre route.
         // Les routes y sont reliées entre elles pour le calcul d'itinéraire du GPS.
         const gLink = new Int32Array(gCount).fill(-1), gLink2 = new Int32Array(gCount).fill(-1);
-        const addLink = (a, b) => { if(gLink[a] === b || gLink2[a] === b) return; if(gLink[a] < 0) gLink[a] = b; else if(gLink2[a] < 0) gLink2[a] = b; };
+        const gLinkX = new Map();   // au-delà de deux : carrefours où quatre routes ou plus se rejoignent (sans elles, l'itinéraire y devenait à sens unique)
+        const addLink = (a, b) => { if(gLink[a] === b || gLink2[a] === b) return; if(gLink[a] < 0) gLink[a] = b; else if(gLink2[a] < 0) gLink2[a] = b; else { const L = gLinkX.get(a); if(!L) gLinkX.set(a, [b]); else if(L.length < 6 && !L.includes(b)) L.push(b); } };
         roads.forEach(R => { for(let i = 0; i < R.n; i++) {
             roadAt(R.px[i], R.pz[i], R);
             if(Q.R && Q.dist < R.hw + Q.R.hw + 34) R.jn[i] = 1;
@@ -3768,13 +3836,15 @@
             cities.forEach(C => { C.tg = []; roads.forEach(R => { if(R.city !== C || R.noTraffic) return; for(let i = 3; i < R.n - 3; i += 2) C.tg.push(R.g0 + i); }); });
         }
         const nbr = [0, 0, 0, 0];
+        // Pont et rue du dessous (ville 3D) : ils se croisent sur la carte mais ne se rejoignent pas
+        const sameLevel = (R, i, l) => { const S = gR[l]; return !R.gyA || !S.gyA || Math.abs(R.gyA[Math.min(i, R.gyA.length - 1)] - S.gyA[Math.min(gI[l], S.gyA.length - 1)]) < 3; };
         function neighbours(g) {
             const R = gR[g], i = gI[g];
             let n = 0;
             if(i > 0) nbr[n++] = g - 1; else if(R.closed) nbr[n++] = R.g0 + R.n - 1;
             if(i < R.n - 1) nbr[n++] = g + 1; else if(R.closed) nbr[n++] = R.g0;
-            if(gLink[g] >= 0) nbr[n++] = gLink[g];
-            if(gLink2[g] >= 0) nbr[n++] = gLink2[g];
+            if(gLink[g] >= 0 && sameLevel(R, i, gLink[g])) nbr[n++] = gLink[g];
+            if(gLink2[g] >= 0 && sameLevel(R, i, gLink2[g])) { nbr[n++] = gLink2[g]; const L = gLinkX.get(g); if(L) for(const l of L) if(sameLevel(R, i, l)) nbr[n++] = l; }
             return n;
         }
         function routeField(g0) {   // distance par la route (en pas de 4 m) de chaque point du réseau jusqu'à g0
@@ -7577,7 +7647,12 @@
             const gy = groundY(x, z);
             const R = Q.R;
             if(!R || Math.abs(Q.d) > R.hw + 1 || yPrev === undefined || !modelCity || !modelCity.fg) return gy;
-            const sy = R.gyA ? R.gyA[Math.min(Q.i, R.gyA.length - 1)] : hAt(x, z) + roadLift(R, Q.i, Q.d);
+            let sy; const ad = Math.abs(Q.d);
+            if(R.gyA) { const G = R.gyA, n = G.length - 1, i = Math.min(Q.i, n), j = Math.max(0, Math.min(n, i + (Q.t < 0 ? -1 : 1))); sy = G[i] + (G[j] - G[i]) * Math.abs(Q.t); }
+            else sy = hAt(x, z) + roadLift(R, Q.i, Q.d);
+            // rampes et ponts étroits de la ville 3D : la chaussée du modèle s'arrêtait sous la voie de droite (trous et marches de 0,5 à 5 m) ;
+            // tant qu'on roule à moins de 5,5 m de l'axe, on suit la hauteur de la rue
+            if(R.gyA && ad < 7 && Math.abs(sy - yPrev) < 1.3) { const k = sstep(0.12, 0.4, Math.abs(gy - sy)) * (1 - sstep(5.5, 7, ad)); if(k > 0) return gy + (sy - gy) * k; }
             // sol du modèle à portée de roue (moins d'1 m) : on y reste, même si le terrain creuse un trou dessous
             return Math.abs(gy - yPrev) > 1 && Math.abs(gy - sy) > 0.6 && Math.abs(sy - yPrev) < Math.abs(gy - yPrev) ? sy : gy;
         }
@@ -7838,37 +7913,95 @@
             t.lat = R.cls === 0 ? (Math.random() < 0.5 ? 2.25 : 6.75) : Math.min(3, R.hw * 0.5);
             t.v0 = R.city ? 11 + Math.random() * 4.5 : 20 + Math.random() * 11;
         }
+        // Un point de la route est-il sous les yeux du joueur ? (devant lui, à moins de 620 m, sans immeuble ni relief entre les deux)
+        function seen(x, z) {
+            const dx = x - PL.x, dz = z - PL.z, d = Math.hypot(dx, dz);
+            if(d < 45) return true;
+            if(d > 620 || (dx * -Math.sin(camYaw) + dz * -Math.cos(camYaw)) / d < 0.4) return false;
+            const y0 = PL.y + 2.5, y1 = groundY(x, z) + 1;
+            for(let s = 14; s < d - 8; s += 14) {
+                const px = PL.x + dx * s / d, pz = PL.z + dz * s / d, bl = bHash.get((Math.floor(px / 32) + 512) * 1024 + Math.floor(pz / 32) + 512);
+                if(bl) for(const b of bl) { const ex = px - b.x, ez = pz - b.z; if(Math.abs(ex * b.ux + ez * b.uz) < b.a && Math.abs(ex * b.uz - ez * b.ux) < b.b) return false; }
+                if(hAt(px, pz) > y0 + (y1 - y0) * s / d) return false;
+            }
+            return true;
+        }
         function spawnTraffic(t) {
             // en ville, la plupart des voitures apparaissent dans les rues proches du joueur
             const C = curCity && curCity.tg && curCity.tg.length && Math.random() < 0.7 ? curCity : null;
-            for(let k = 0; k < 40; k++) {
+            t.turn = t.next = null; t.wait = 0;
+            for(let k = 0; k < 160; k++) {
                 const g = C ? C.tg[Math.floor(Math.random() * C.tg.length)] : Math.floor(Math.random() * gR.length), R = gR[g], i = gI[g];
-                if(R.noTraffic || (!R.city && R.jn[i]) || (!R.closed && (i < (R.city ? 3 : 12) || i > R.n - (R.city ? 4 : 13)))) continue;
+                if(R.noTraffic || (!R.city && R.jn[i]) || (!R.closed && (i < (R.city ? 4 : 12) || i > R.n - (R.city ? 6 : 13)))) continue;
                 const d = Math.hypot(R.px[i] - PL.x, R.pz[i] - PL.z);
-                if(C ? d < 60 || d > 450 : d < 260 || d > 850) continue;
+                if(C ? d < 60 || d > 450 : d < 260 || d > 880) continue;
+                if(traffic.some(o => o !== t && o.R && Math.abs(o.x - R.px[i]) < 18 && Math.abs(o.z - R.pz[i]) < 18)) continue;   // place déjà prise
+                if(gameActive && seen(R.px[i], R.pz[i])) continue;                                                              // jamais sous les yeux du joueur
                 t.R = R; t.p = i; t.dir = Math.random() < 0.5 ? 1 : -1;
                 trafficLane(t, R);
+                const O = roadPoseXZ(R, t.p, t.dir, t.lat); t.x = O.x; t.z = O.z; t.fx = O.fx; t.fz = O.fz;
                 t.v = t.v0; t.stun = 0; t.nm = 0; t.ready = false;
                 t.m.visible = true;
                 return;
             }
             t.R = null; t.m.visible = false;
         }
-        // Au bout d'une route, la voiture prend une route reliée (à droite, à gauche ou tout droit) au lieu de disparaître
-        function turnTraffic(t) {
-            const R = t.R, atEnd = t.p > R.n / 2, opts = [];
+        // Position, cap et hauteur sur une route : p = échantillon, l = écart latéral (sens de la route)
+        function roadPose(R, p, dir, lat) {
+            const i = Math.min(R.n - 1, Math.floor(p)), i2 = R.closed ? (i + 1) % R.n : Math.min(R.n - 1, i + 1), f = p - i, l = dir * lat;
+            const tx = R.tx[i] + (R.tx[i2] - R.tx[i]) * f, tz = R.tz[i] + (R.tz[i2] - R.tz[i]) * f, x = R.px[i] + (R.px[i2] - R.px[i]) * f - tz * l, z = R.pz[i] + (R.pz[i2] - R.pz[i]) * f + tx * l;
+            const y = R.gyA ? R.gyA[Math.min(i, R.gyA.length - 1)] : hAt(x, z) + roadLift(R, i, l, f);
+            return { x, z, y, fx: tx * dir, fz: tz * dir };
+        }
+        const RPX = { x: 0, z: 0, fx: 0, fz: 0 };
+        function roadPoseXZ(R, p, dir, lat) {
+            const i = Math.min(R.n - 1, Math.floor(p)), i2 = R.closed ? (i + 1) % R.n : Math.min(R.n - 1, i + 1), f = p - i, l = dir * lat, tx = R.tx[i] + (R.tx[i2] - R.tx[i]) * f, tz = R.tz[i] + (R.tz[i2] - R.tz[i]) * f;
+            RPX.x = R.px[i] + (R.px[i2] - R.px[i]) * f - tz * l; RPX.z = R.pz[i] + (R.pz[i2] - R.pz[i]) * f + tx * l; RPX.fx = tx * dir; RPX.fz = tz * dir; return RPX;
+        }
+        // Avant le bout d'une route : choisit la route suivante (à droite, à gauche ou tout droit), ou le demi-tour dans un cul-de-sac
+        function planTurn(t) {
+            const R = t.R, atEnd = t.dir > 0, opts = [], end = roadPose(R, atEnd ? R.n - 4 : 3, t.dir, t.lat), N = { u: true, R, dir: -t.dir, p: atEnd ? R.n - 4.2 : 3.2, lat: t.lat, v0: t.v0, vt: 4 };
             for(let q = 0; q < 6; q++) {
                 const i = atEnd ? R.n - 1 - q : q, g = R.g0 + i;
                 if(i < 0 || i >= R.n) continue;
-                for(const l of [gLink[g], gLink2[g]]) if(l >= 0 && gR[l] !== R && !gR[l].noTraffic && !opts.includes(l) && !(R.gyA && gR[l].gyA && Math.abs(R.gyA[Math.min(i, R.gyA.length - 1)] - gR[l].gyA[Math.min(gI[l], gR[l].gyA.length - 1)]) > 2)) opts.push(l);
+                for(const l of [gLink[g], gLink2[g], ...(gLinkX.get(g) || [])]) if(l >= 0 && gR[l] !== R && !gR[l].noTraffic && !opts.includes(l) && !(R.gyA && gR[l].gyA && Math.abs(R.gyA[Math.min(i, R.gyA.length - 1)] - gR[l].gyA[Math.min(gI[l], gR[l].gyA.length - 1)]) > 2)) opts.push(l);
             }
-            if(!opts.length) { t.dir = -t.dir; t.p = clamp(t.p, 3.2, R.n - 4.2); return true; }   // cul-de-sac : demi-tour
-            const g = opts[Math.floor(Math.random() * opts.length)], R2 = gR[g], i2 = gI[g];
-            const dir = R2.closed ? (Math.random() < 0.5 ? 1 : -1) : i2 < 6 ? 1 : i2 > R2.n - 7 ? -1 : (Math.random() < 0.5 ? 1 : -1);
-            t.R = R2; t.dir = dir;
-            t.p = R2.closed ? (i2 + dir + R2.n) % R2.n : R2.n < 10 ? R2.n / 2 : clamp(i2 + dir, 3.2, R2.n - 4.2);
-            const v = t.v; trafficLane(t, R2); t.v = Math.min(v, t.v0 + 3);
+            const n = opts.length, k0 = Math.floor(Math.random() * Math.max(1, n));
+            for(let k = 0; k < n; k++) {
+                const g = opts[(k0 + k) % n], R2 = gR[g], i2 = gI[g], d0 = !R2.closed && i2 < 6 ? 1 : !R2.closed && i2 > R2.n - 7 ? -1 : Math.random() < 0.5 ? 1 : -1;
+                for(const dir of !R2.closed && (i2 < 6 || i2 > R2.n - 7) ? [d0] : [d0, -d0]) {
+                    const p = R2.closed ? (i2 + dir * 4 + R2.n) % R2.n : R2.n < 10 ? R2.n / 2 : clamp(i2 + dir * 4, 3.2, R2.n - 4.2), o = { lat: 0, v0: 0 }; trafficLane(o, R2);
+                    const E = roadPose(R2, p, dir, o.lat), D = Math.hypot(E.x - end.x, E.z - end.z), c = E.fx * end.fx + E.fz * end.fz;
+                    if(D < 3 || D > 60 || c < -0.6 || (E.x - end.x) * end.fx + (E.z - end.z) * end.fz < 1) continue;   // virage impossible (épingle, route derrière soi)
+                    return t.next = { u: false, R: R2, dir, p, lat: o.lat, v0: o.v0, vt: c > 0.95 ? Math.max(12, t.v0) : c > 0.7 ? 11 : 7 };
+                }
+            }
+            return t.next = N;
+        }
+        // Virage au carrefour : une courbe d'une voie à l'autre (plus de coin coupé ni de saut)
+        function beginTurn(t) {
+            const N = t.next || planTurn(t), a = roadPose(t.R, t.p, t.dir, t.lat), b = roadPose(N.R, N.p, N.dir, N.lat), D = Math.hypot(b.x - a.x, b.z - a.z), h = N.u ? 9 : D * 0.39;
+            t.turn = { f: 0, a, b, vt: N.vt, flat: !!(t.R.gyA || N.R.gyA), px: [a.x, a.x + a.fx * h, b.x - b.fx * h, b.x], pz: [a.z, a.z + a.fz * h, b.z - b.fz * h, b.z] };
+            t.R = N.R; t.dir = N.dir; t.p = N.p; t.lat = N.lat; t.v0 = N.v0; t.next = null;
+        }
+        // Avance d'un virage ; vrai tant qu'il n'est pas fini
+        function stepTurn(t, dt) {
+            const U = t.turn, B = (q, f) => { const g = 1 - f; return g * g * g * q[0] + 3 * g * g * f * q[1] + 3 * g * f * f * q[2] + f * f * f * q[3]; }, D = (q, f) => { const g = 1 - f; return 3 * (g * g * (q[1] - q[0]) + 2 * g * f * (q[2] - q[1]) + f * f * (q[3] - q[2])); };
+            U.f += t.v * dt / Math.max(1, Math.hypot(D(U.px, U.f), D(U.pz, U.f)));
+            if(U.f >= 1) { t.turn = null; return false; }
+            const dx = D(U.px, U.f), dz = D(U.pz, U.f), l = Math.hypot(dx, dz) || 1;
+            t.x = B(U.px, U.f); t.z = B(U.pz, U.f); t.fx = dx / l; t.fz = dz / l;
             return true;
+        }
+        // Contact entre deux voitures : chacune est vue comme trois disques de 1 m le long de sa caisse (avant, une seule distance de centre à
+        // centre laissait un pare-chocs entrer d'un bon mètre dans l'autre). Renvoie l'enfoncement et la direction de b vers a.
+        const CT = { pen: 0, nx: 0, nz: 0 };
+        function carTouch(ax, az, afx, afz, bx, bz, bfx, bfz) {
+            let best = 1e18; CT.pen = 0;
+            if((ax - bx) ** 2 + (az - bz) ** 2 > 25) return false;
+            for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++) { const dx = ax + afx * i * 1.35 - bx - bfx * j * 1.35, dz = az + afz * i * 1.35 - bz - bfz * j * 1.35, d2 = dx * dx + dz * dz; if(d2 < best) { best = d2; CT.nx = dx; CT.nz = dz; } }
+            const d = Math.sqrt(best); if(d >= 2.05 || d < 1e-4) return false;
+            CT.pen = 2.05 - d; CT.nx /= d; CT.nz /= d; return true;
         }
         // Pose une voiture du trafic sur ses 4 roues (hauteur de la route sous chaque pneu), fait tourner et braquer les roues,
         // et laisse la caisse bouger sur sa suspension (plongée au freinage, cabrage à l'accélération, roulis en virage)
@@ -7877,7 +8010,8 @@
             const zc = -T.L * ((T.ax[0] + T.ax[1]) / 2 - 0.5);   // centre de l'empattement, vers l'avant
             const cx = t.x + t.fx * zc, cz = t.z + t.fz * zc, sg = t.dir;
             const gA = R.gyA;   // rue de la ville 3D : hauteur réelle de sa chaussée (relevée dans le modèle)
-            const H = gA ? (a) => { const q = clamp(t.p + sg * a / R.step, 0, gA.length - 1), k = Math.floor(q), k2 = Math.min(k + 1, gA.length - 1); return gA[k] + (gA[k2] - gA[k]) * (q - k); }
+            const H = t.turn && t.turn.flat ? (a) => t.turn.a.y + (t.turn.b.y - t.turn.a.y) * clamp(t.turn.f + a / 24, 0, 1) : gA ? (a) => { const q = clamp(t.p + sg * a / R.step, 0, gA.length - 1), k = Math.floor(q), k2 = Math.min(k + 1, gA.length - 1); return gA[k] + (gA[k2] - gA[k]) * (q - k); }
+                : t.turn ? (a, s) => { const x = cx + t.fx * a + rx * s, z = cz + t.fz * a + rz * s; roadAt(x, z); return hAt(x, z) + (Q.R ? Math.max(roadLift(Q.R, Q.i, Q.d, Q.t), nodeDist(x, z) <= 0 ? LIFT : 0) : 0); }
                 : (a, s) => { const x = cx + t.fx * a + rx * s, z = cz + t.fz * a + rz * s; return hAt(x, z) + roadLift(R, i, l + sg * s, clamp(t.p - i, 0, 1)); };
             const fl = H(hl, -ht), fr = H(hl, ht), rl = H(-hl, -ht), rr = H(-hl, ht);
             const y = (fl + fr + rl + rr) / 4, pitch = Math.atan(((fl + fr) - (rl + rr)) / (4 * hl)), roll = Math.atan(((fr + rr) - (fl + rl)) / (4 * ht));
@@ -7899,16 +8033,27 @@
             const steer = clamp(t.ya * (hl * 2) / Math.max(t.v, 3), -0.5, 0.5);
             for(const wh of t.wheels) { wh.w.rotation.x = t.spin; if(wh.front) wh.piv.rotation.y = steer; }
         }
-        // Distance de sécurité : une voiture qui en rattrape une autre (même sens, même file) ralentit derrière elle
+        // Distance de sécurité : une voiture qui en rattrape une autre (même sens, même file) ralentit derrière elle ;
+        // au croisement de deux trajectoires, la plus éloignée du point de rencontre laisse passer l'autre
         function trafficGaps() {
             const act = traffic.filter(t => t.R && t.m.visible && !t.rival && !t.chase);
-            for(const a of act) {
-                a.vCap = 1e9;
-                for(const b of act) {
-                    if(a === b || a.fx * b.fx + a.fz * b.fz < 0.6) continue;
-                    const ex = b.x - a.x, ez = b.z - a.z, along = ex * a.fx + ez * a.fz;
-                    if(along <= 0 || along > 40 || Math.abs(ex * -a.fz + ez * a.fx) > 2.4) continue;
-                    a.vCap = Math.min(a.vCap, Math.max(0, b.v + (along - 9) * 0.55));
+            for(let i = 0; i < act.length; i++) {
+                const a = act[i]; a.vCap = 1e9;
+                for(let j = 0; j < act.length; j++) {
+                    if(i === j) continue;
+                    const b = act[j], ex = b.x - a.x, ez = b.z - a.z; if(Math.abs(ex) > 42 || Math.abs(ez) > 42) continue;
+                    const dot = a.fx * b.fx + a.fz * b.fz, along = ex * a.fx + ez * a.fz, side = ex * -a.fz + ez * a.fx;
+                    if(dot >= 0.6) {
+                        if(along <= 0 || along > 40 || Math.abs(side) > 2.4) continue;
+                        a.vCap = Math.min(a.vCap, along < 6.6 ? b.v * 0.5 : Math.max(0, b.v + (along - 9) * 0.55));
+                    } else if(along > 0 && along < 26 && !(a.wait > 25)) {
+                        if(dot < -0.6 && Math.abs(side) > 2.4 && !a.turn && !b.turn) continue;   // en face, chacune dans sa voie
+                        // rencontre dans les 2,5 s qui viennent ?
+                        let hitT = -1; const va = Math.max(a.v, 3); for(let q = 0; q <= 2.5; q += 0.25) if((ex + b.fx * b.v * q - a.fx * va * q) ** 2 + (ez + b.fz * b.v * q - a.fz * va * q) ** 2 < 16) { hitT = q; break; }
+                        if(hitT < 0) continue;
+                        const wd = (a.wait || 0) - (b.wait || 0), back = -(ex * b.fx + ez * b.fz), pri = hitT < 0.3 || back <= 0 || wd < -1.5 || wd <= 1.5 && (b.v < 0.6 || (a.turn && !b.turn) || (!!a.turn === !!b.turn && (along > back + 1 || Math.abs(along - back) <= 1 && i > j)));
+                        if(pri) a.vCap = Math.min(a.vCap, Math.max(0, (along - 7.5) * 0.5));
+                    }
                 }
             }
         }
@@ -7923,34 +8068,46 @@
                 let R = t.R;
                 t.stun = Math.max(0, t.stun - dt);
                 const SG = CITYU.sigBy.get(R);   // feu orange ou rouge : arrêt devant la ligne
-                if(SG) for(const s of SG) {
+                if(SG && !t.turn) for(const s of SG) {
                     if(s.sg === t.dir) continue;
                     let q = (s.s - t.p) * t.dir; if(R.closed) q = ((q % R.n) + R.n * 1.5) % R.n - R.n / 2;
                     const d = q * R.step - t.T.L / 2; if(d < -1.5 || d > 48) continue;
                     const c = (CITYU.t.value + s.ph) % 24; if(c < 9 || c < 11 && d < t.v * 0.9) continue;
                     t.vCap = Math.min(t.vCap === undefined ? 1e9 : t.vCap, Math.max(0, d) * 0.75);
                 }
-                const vT = t.stun > 0 ? 0 : Math.min(t.v0, t.vCap === undefined ? 1e9 : t.vCap);
-                t.v += (vT - t.v) * Math.min(1, dt * (t.stun > 0 ? 2.5 : vT < t.v ? 2.2 : 0.6));
-                t.p += t.dir * t.v * dt / R.step;
-                if(R.closed) t.p = (t.p + R.n) % R.n;
-                else if(t.p < 3 || t.p > R.n - 4) { const ox = t.x, oz = t.z; if(!turnTraffic(t)) { spawnTraffic(t); continue; } R = t.R; t.jx = ox; t.jz = oz; }
-                const i = Math.floor(t.p), f = t.p - i, i2 = R.closed ? (i + 1) % R.n : Math.min(R.n - 1, i + 1);
-                const tx = R.tx[i] + (R.tx[i2] - R.tx[i]) * f, tz = R.tz[i] + (R.tz[i2] - R.tz[i]) * f, l = t.dir * t.lat;
-                t.x = R.px[i] + (R.px[i2] - R.px[i]) * f - tz * l; t.z = R.pz[i] + (R.pz[i2] - R.pz[i]) * f + tx * l;
-                t.fx = tx * t.dir; t.fz = tz * t.dir;
-                // Changement de route : l'écart avec l'ancienne position est résorbé en douceur (plus de saut)
-                if(t.jx !== undefined) { t.ox = (t.ox || 0) + t.jx - t.x; t.oz = (t.oz || 0) + t.jz - t.z; t.jx = undefined; }
-                if(t.ox || t.oz) { const k = Math.exp(-dt * 2.2); t.ox *= k; t.oz *= k; if(Math.abs(t.ox) + Math.abs(t.oz) < 0.02) t.ox = t.oz = 0; t.x += t.ox; t.z += t.oz; }
+                const vT = t.stun > 0 ? 0 : Math.min(t.v0, t.vCap === undefined ? 1e9 : t.vCap, t.turn ? t.turn.vt : t.next && t.vEnd !== undefined ? t.vEnd : 1e9);
+                t.v += (vT - t.v) * Math.min(1, dt * (t.stun > 0 ? 2.5 : vT < t.v ? 3.6 : 0.6)); if(vT < 0.3 && t.v < 1) t.v = 0;
+                t.wait = t.v < 0.5 && t.stun <= 0 ? t.wait + dt : 0;
+                if(t.wait > 14 && !seen(t.x, t.z)) { spawnTraffic(t); continue; }   // bouchon hors de vue : elle repart ailleurs
+                if(t.turn && !stepTurn(t, dt)) { /* virage fini : elle roule sur sa nouvelle route */ }
+                else if(!t.turn) {
+                    t.p += t.dir * t.v * dt / R.step;
+                    if(R.closed) t.p = (t.p + R.n) % R.n;
+                    else {
+                        const left = (t.dir > 0 ? R.n - 4 - t.p : t.p - 3) * R.step;   // distance jusqu'au bout
+                        if(left < 90 && !t.next) planTurn(t);
+                        if(t.next) {
+                            t.vEnd = Math.sqrt(t.next.vt ** 2 + 5 * Math.max(0, left));
+                            if(left <= 0) {
+                                t.p = clamp(t.p, 3, R.n - 4);
+                                // attend que la sortie du carrefour soit libre (et la voie d'en face pour un demi-tour)
+                                const N = t.next, X = roadPoseXZ(N.R, N.p, N.dir, N.lat), xx = X.x, xz = X.z;
+                                if(!(t.wait > 25) && traffic.some(o => o !== t && o.R && o.m.visible && (N.u && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < 600 || (o.x - xx) ** 2 + (o.z - xz) ** 2 < 64 || o.turn && (o.turn.px[3] - xx) ** 2 + (o.turn.pz[3] - xz) ** 2 < 64))) t.v = 0; else { beginTurn(t); R = t.R; stepTurn(t, 1e-4); }
+                            }
+                        }
+                    }
+                }
+                const i = Math.floor(t.p), l = t.dir * t.lat;
+                if(!t.turn) { const O = roadPoseXZ(R, t.p, t.dir, t.lat); t.x = O.x; t.z = O.z; t.fx = O.fx; t.fz = O.fz; }
                 const ex = PL.x - t.x, ez = PL.z - t.z, d = Math.hypot(ex, ez);
                 if(d > 950) { spawnTraffic(t); continue; }
                 placeTraffic(t, i, l, dt);
                 // Ralentit derrière le joueur
                 const along = ex * t.fx + ez * t.fz, side = ex * -t.fz + ez * t.fx;
-                if(along > 0 && along < 28 && Math.abs(side) < 2.3) t.v = Math.min(t.v, Math.max(0, PL.vx * t.fx + PL.vz * t.fz) + (along - 7) * 0.6);
-                if(d < 2.7 && d > 1e-4) {
-                    const nx = ex / d, nz = ez / d, rv = (PL.vx - t.fx * t.v) * nx + (PL.vz - t.fz * t.v) * nz;
-                    PL.x += nx * (2.7 - d); PL.z += nz * (2.7 - d);
+                if(along > 0 && along < 28 && Math.abs(side) < 2.3) t.v = Math.max(0, Math.min(t.v, Math.max(0, PL.vx * t.fx + PL.vz * t.fz) + (along - 7) * 0.6));
+                if(d < 5 && carTouch(PL.x, PL.z, -Math.sin(PL.yaw), -Math.cos(PL.yaw), t.x, t.z, t.fx, t.fz)) {
+                    const nx = CT.nx, nz = CT.nz, rv = (PL.vx - t.fx * t.v) * nx + (PL.vz - t.fz * t.v) * nz;
+                    PL.x += nx * CT.pen; PL.z += nz * CT.pen;
                     if(rv < 0) { PL.vx -= nx * rv * 1.15; PL.vz -= nz * rv * 1.15; PL.vx *= 0.8; PL.vz *= 0.8; hit(-rv * 0.8, -nx, -nz); t.v *= 0.4; t.stun = 2.5; }
                     t.nm = 2;
                 } else if(d < 5.2 && t.nm === 0 && pv > 22 && Math.hypot(PL.vx - t.fx * t.v, PL.vz - t.fz * t.v) > 12) t.nm = 1;
@@ -9812,27 +9969,31 @@
         }
         function copPlace(t) {   // apparaît sur une route à 230-520 m, plutôt derrière le joueur
             const fx = -Math.sin(PL.yaw), fz = -Math.cos(PL.yaw);
-            let best = null, bs = -1e9;
-            for(let k = 0; k < 90; k++) {
+            let best = null, bs = -1e9; const F = COP.field;
+            for(let k = 0; k < 700; k++) {
                 const g = Math.floor(Math.random() * gR.length), R = gR[g], i = gI[g], x = R.px[i], z = R.pz[i], d = Math.hypot(x - PL.x, z - PL.z);
-                if(d < 230 || d > 520) continue;
+                if(d < 230 || d > 520 || R.noTraffic || F && F[g] < 0 || seen(x, z)) continue;   // jamais sous les yeux du joueur, toujours sur une route reliée à la sienne
                 const s = -((x - PL.x) * fx + (z - PL.z) * fz) / d + Math.random() * 0.4;
                 if(s > bs) { bs = s; best = [x, z]; }
             }
-            if(!best) best = [PL.x - fx * 320, PL.z - fz * 320];
-            t.x = best[0]; t.z = best[1];
-            t.yaw = Math.atan2(-(PL.x - t.x), -(PL.z - t.z)); t.v = 32;
+            if(!best) return false;   // aucune place discrète : on réessaiera plus tard
+            t.x = best[0]; t.z = best[1]; t.ready = false; t.m.position.y = groundY(t.x, t.z);
+            t.yaw = Math.atan2(-(PL.x - t.x), -(PL.z - t.z)); t.v = 24;
+            roadAt(t.x, t.z);   // dans l'axe de la route, vers le joueur
+            if(Q.R) { const a = Q.R.tx[Q.i], b = Q.R.tz[Q.i], F2 = COP.field, up = F2 && Q.i < Q.R.n - 1 && Q.i > 0 ? F2[Q.R.g0 + Q.i + 1] < F2[Q.R.g0 + Q.i - 1] : a * (PL.x - t.x) + b * (PL.z - t.z) > 0; t.yaw = up ? Math.atan2(-a, -b) : Math.atan2(a, b); }
+            return true;
         }
         function copEngage(t) {
             const far = !t.R || !t.m.visible || Math.hypot(t.x - PL.x, t.z - PL.z) > 650;
-            t.chase = true; t.hp = 100; t.stun = 0; t.down = 0; t.R = null;
-            if(far) copPlace(t); else { t.yaw = Math.atan2(-t.fx, -t.fz); t.v = Math.max(t.v || 0, 20); }
-            t.m.visible = true;
+            if(far && !copPlace(t)) return false;
+            t.chase = true; t.hp = 100; t.stun = 0; t.down = 0; t.R = null; t.turn = t.next = null; t.wreckT = 0; t.stk = t.nrev = t.rev = 0;
+            if(!far) { t.yaw = Math.atan2(-t.fx, -t.fz); t.v = Math.max(t.v || 0, 20); }
+            t.m.visible = true; return true;
         }
         function copReinforce() {
             const want = Math.min(COPS.length, 1 + COP.lvl);
             let n = COPS.filter(t => t.chase && t.down <= 0).length;
-            for(const t of COPS) { if(n >= want) break; if(!t.chase) { copEngage(t); n++; } }
+            for(const t of COPS) { if(n >= want) break; if(!t.chase && copEngage(t)) n++; }
         }
         function copEnd(t) {
             t.chase = false; t.down = 0; t.R = null; t.m.visible = false; t.ready = false;
@@ -9852,9 +10013,9 @@
         function copEscaped() {
             const b = Math.round(COP.bounty);
             GS.escapes++; COP.esc++; COP.grace = 15; GS.maxEscHeat = Math.max(GS.maxEscHeat, COP.lvl); GS.bestBounty = Math.max(GS.bestBounty, b);
-            if(COP.lvl > heat()) heatSet(COP.lvl);   // la voiture garde le niveau d'alerte atteint
+            heatSet(Math.max(COP.lvl, heat() + 1));   // chaque fuite réussie fait monter le niveau d'alerte de la voiture (5 au plus)
             addSP(b);
-            toast('Police semée', 'Niveau de recherche ' + COP.lvl, '+' + fmtSP(b) + ' SP');
+            toast('Police semée', 'Niveau d’alerte de la voiture : ' + heat(), '+' + fmtSP(b) + ' SP');
             copReset(); gsSave();
         }
         function copBusted() {
@@ -9902,18 +10063,40 @@
             let ax, az, vCurve = 1e9;
             roadAt(t.x, t.z);
             const g0 = Q.R ? Q.R.g0 + Q.i : -1, F = COP.field;
-            if(d > 75 && F && g0 >= 0 && F[g0] > 0 && Q.dist < 35) {
-                const n1 = Math.round(5 + t.v / 5), g1 = copWalk(g0, n1), g2 = copWalk(g1, 9);
+            // par la route tant que le joueur est loin, ou que le chemin direct couperait à travers champs (ou un immeuble)
+            if(F && g0 >= 0 && F[g0] > 0 && Q.dist < 35 && (d > 75 || d > 16 && F[g0] * 4 > d * 1.1 + 9)) {
+                // point visé : le plus loin possible sans que la ligne droite sorte de la chaussée (les virages ne sont plus coupés)
+                let n1 = Math.round(4 + t.v / 5), g1 = copWalk(g0, n1);
+                for(let q = 0; q < 4 && n1 > 3; q++) {
+                    const bx = gR[g1].px[gI[g1]] - t.x, bz = gR[g1].pz[gI[g1]] - t.z, bl = Math.hypot(bx, bz) || 1; let off = 0, g = g0;
+                    for(let m = 0; m < n1; m += 2) { g = copWalk(g, 2); off = Math.max(off, Math.abs((gR[g].px[gI[g]] - t.x) * bz - (gR[g].pz[gI[g]] - t.z) * bx) / bl); }
+                    if(off < 2.6 + Q.dist * 0.5) break;
+                    n1 = Math.max(3, Math.round(n1 * 0.65)); g1 = copWalk(g0, n1);
+                }
                 ax = gR[g1].px[gI[g1]] - t.x; az = gR[g1].pz[gI[g1]] - t.z;
-                // virage à venir : angle entre les deux tronçons de l'itinéraire
-                const a1 = Math.atan2(ax, az), a2 = Math.atan2(gR[g2].px[gI[g2]] - gR[g1].px[gI[g1]], gR[g2].pz[gI[g2]] - gR[g1].pz[gI[g1]]);
-                const ang = Math.abs(angDiff(a2, a1));
-                if(ang > 0.05) vCurve = Math.sqrt(13 * 36 / ang) + n1 * 0.6;
+                // virages à venir : l'itinéraire est lu tous les 16 m, assez loin pour freiner à temps avant chacun
+                let g = g0, x0 = gR[g0].px[gI[g0]], z0 = gR[g0].pz[gI[g0]], hx = 0, hz = 0;
+                for(let m = 1; m < 5 + t.v / 5; m++) {
+                    const gn = copWalk(g, 4); if(gn === g) break;
+                    const x = gR[gn].px[gI[gn]], z = gR[gn].pz[gI[gn]], ux = x - x0, uz = z - z0, l = Math.hypot(ux, uz) || 1;
+                    if(m > 1) { const ang = Math.abs(Math.atan2(hx * uz - hz * ux, hx * ux + hz * uz)) - 0.06; if(ang > 0.02) vCurve = Math.min(vCurve, Math.sqrt(13 * 16 / ang * (1 - 0.35 * sstep(0.7, 1.3, ang)) + 22 * Math.max(0, (m - 1) * 16 - 14))); }
+                    hx = ux / l; hz = uz / l; x0 = x; z0 = z; g = gn;
+                }
             } else if(d > 75 && Q.R && Q.dist >= 35 && Q.dist < 200) {   // hors route : rejoint la route la plus proche
                 ax = Q.R.px[Q.i] - t.x; az = Q.R.pz[Q.i] - t.z;
             } else {
                 const lead = clamp(d / 45, 0, 1.4);
                 ax = PL.x + PL.vx * lead - t.x; az = PL.z + PL.vz * lead - t.z;
+            }
+            // Obstacle devant (trafic, épave, autre voiture de police plus lente) : on vise à côté
+            {
+                const fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw); let bA = 1e9, bS = 0;
+                for(const c of traffic) {
+                    if(c === t || c.rival || !c.m.visible || !(c.R || c.chase) || c.chase && c.down <= 0 && c.v > t.v - 3) continue;
+                    const ex = c.x - t.x, ez = c.z - t.z, al = ex * fx + ez * fz, sd = ex * -fz + ez * fx;
+                    if(al > 0 && al < 12 + t.v * 1.1 && Math.abs(sd) < 2.6 && al < bA && al < d) { bA = al; bS = sd; }
+                }
+                if(bA < 1e9) { const sg = bS > 0 ? -1 : 1, k = 3.4 - Math.abs(bS), L = Math.max(bA, 8); const al = Math.hypot(ax, az) || 1, sc = L / al; ax = ax * sc - fz * sg * k; az = az * sc + fx * sg * k; vCurve = Math.min(vCurve, 14 + bA * 0.9); }
             }
             const err = angDiff(Math.atan2(-ax, -az), t.yaw);
             // Bloquée contre un mur ou un arbre : marche arrière en braquant, puis repart ; au 3e échec, réapparaît plus loin sur une route
@@ -9926,10 +10109,12 @@
             vmax = Math.min(vmax, vCurve);
             if(d < 30) vmax = Math.min(vmax, pspd + 4 + d * 0.3);
             t.stun = Math.max(0, t.stun - dt);
-            const vt = t.stun > 0 ? 0 : vmax * (1 - 0.6 * Math.min(1, Math.abs(err) / 1.1));
+            // vitesse qui permet vraiment de tourner jusqu'au point visé (demi-tour sur place à petite allure au lieu d'un grand arc dans le décor)
+            const ae = Math.abs(err); if(ae > 0.1) vmax = Math.min(vmax, Math.max(5, Math.sqrt(13 * Math.min(Math.hypot(ax, az), 60) / (2 * Math.sin(Math.min(ae, 1.571)))) * (ae > 1.571 ? 0.6 : 1)));
+            const vt = t.stun > 0 ? 0 : vmax * (1 - 0.3 * Math.min(1, ae / 1.1));
             t.v += clamp(vt - t.v, -15 * dt, 9.5 * dt);
             // Trop loin derrière (et hors de vue) : réapparaît plus près, sur une route
-            if(d > 720) copPlace(t);
+            if(d > 720) { if(COP.near < 330) copPlace(t); else if(d > 1100) { copEnd(t); return; } }   // personne ne te voit plus : elle ne réapparaît pas à côté de toi, elle abandonne
             copMove(t, dt);
         }
         function copMove(t, dt) {
@@ -9942,14 +10127,14 @@
                 if(Math.abs(lx) < ex && Math.abs(lz) < ez) {
                     const px = ex - Math.abs(lx), pz = ez - Math.abs(lz);
                     const nx = px < pz ? b.ux * Math.sign(lx) : b.uz * Math.sign(lz), nz = px < pz ? b.uz * Math.sign(lx) : -b.ux * Math.sign(lz), pen = Math.min(px, pz);
-                    t.x += nx * pen; t.z += nz * pen; t.v *= 0.6;
+                    t.x += nx * pen; t.z += nz * pen; t.v *= 1 - 0.5 * Math.max(0, -(nx * t.fx + nz * t.fz));   // glisse le long du mur, ne s'arrête que de face
                 }
             }
             const tcx = Math.floor(t.x / 16) + 512, tcz = Math.floor(t.z / 16) + 512;
             for(let ix = -1; ix <= 1; ix++) for(let iz = -1; iz <= 1; iz++) {
                 const tr = treeHash.get((tcx + ix) * 1024 + tcz + iz);
                 if(!tr) continue;
-                for(let k = 0; k < tr.length; k += 2) { const ex = t.x - tr[k], ez = t.z - tr[k + 1], d2 = ex * ex + ez * ez; if(d2 < 2.4 && d2 > 1e-6) { const d = Math.sqrt(d2); t.x += ex / d * (1.55 - d); t.z += ez / d * (1.55 - d); t.v *= 0.75; } }
+                for(let k = 0; k < tr.length; k += 2) { const ex = t.x - tr[k], ez = t.z - tr[k + 1], d2 = ex * ex + ez * ez; if(d2 < 2.4 && d2 > 1e-6) { const d = Math.sqrt(d2); t.x += ex / d * (1.55 - d); t.z += ez / d * (1.55 - d); t.v *= 1 - 0.3 * Math.max(0, -(ex * t.fx + ez * t.fz) / d); } }
             }
             copPose(t, dt);
         }
@@ -9967,11 +10152,11 @@
         }
         // Contact joueur / police : chacun est repoussé ; un choc violent du joueur abîme la voiture de police
         function copCollide(t, d) {
-            if(d > 3.1 || d < 1e-4) return;
-            const nx = (PL.x - t.x) / d, nz = (PL.z - t.z) / d;
+            if(d > 5 || !carTouch(PL.x, PL.z, -Math.sin(PL.yaw), -Math.cos(PL.yaw), t.x, t.z, t.fx, t.fz)) return;
+            const nx = CT.nx, nz = CT.nz, pen = CT.pen;
             const rv = (PL.vx - t.fx * t.v) * nx + (PL.vz - t.fz * t.v) * nz;
             const pc = Math.max(0, -(PL.vx * nx + PL.vz * nz));   // part du joueur dans le rapprochement
-            PL.x += nx * (3.1 - d) * 0.6; PL.z += nz * (3.1 - d) * 0.6; t.x -= nx * (3.1 - d) * 0.4; t.z -= nz * (3.1 - d) * 0.4;
+            PL.x += nx * pen * 0.6; PL.z += nz * pen * 0.6; t.x -= nx * pen * 0.4; t.z -= nz * pen * 0.4;
             if(rv >= 0) return;
             const imp = -rv;
             PL.vx -= nx * rv * 0.9; PL.vz -= nz * rv * 0.9;
@@ -10000,9 +10185,9 @@
                 return;
             }
             COP.t += dt; COP.heatT += dt;
-            if(COP.heatT > 45 && COP.lvl < 5) { COP.heatT = 0; COP.lvl++; toast('Niveau de recherche ' + COP.lvl, 'Des renforts arrivent', ''); copReinforce(); }
+            if(COP.heatT > 45 && COP.lvl < 5) { COP.heatT = 0; COP.lvl++; toast('Niveau de recherche ' + COP.lvl, 'Des renforts arrivent', ''); if(COP.near < 330) copReinforce(); }
             COP.reinT -= dt;
-            if(COP.reinT <= 0) { COP.reinT = 10; copReinforce(); }
+            if(COP.reinT <= 0) { COP.reinT = 10; if(COP.near < 330) copReinforce(); }   // pas de renfort tant que tu es hors de vue
             COP.bounty += dt * (12 + 18 * COP.lvl) * (PL.kmh > 100 ? 1 : 0.4);
             copField(dt);
             let near = 1e9, close = 0;
@@ -10011,10 +10196,11 @@
                 // les poursuivants ne traversent pas les voitures du trafic : ils sont déviés et ralentis, la voiture percutée s'arrête
                 for(const c of traffic) {
                     if(c.cop || c.rival || !c.R || !c.m.visible) continue;
-                    const ex = t.x - c.x, ez = t.z - c.z, dc = Math.hypot(ex, ez);
-                    if(dc < 3.2 && dc > 1e-4) { t.x += ex / dc * (3.2 - dc); t.z += ez / dc * (3.2 - dc); t.v *= 0.82; c.stun = Math.max(c.stun, 2); }
+                    if(t.fx !== undefined && carTouch(t.x, t.z, t.fx, t.fz, c.x, c.z, c.fx, c.fz)) { t.x += CT.nx * CT.pen; t.z += CT.nz * CT.pen; t.v *= 0.82; c.stun = Math.max(c.stun, 2); }
                 }
-                if(t.down > 0) { t.down -= dt; t.v *= Math.pow(0.15, dt); copMove(t, dt); if(t.down <= 0) copEnd(t); continue; }
+                if(t.down > 0) { t.down -= dt; t.v *= Math.pow(0.15, dt); copMove(t, dt);
+                    // l'épave reste sur place tant qu'on peut la voir (40 s au plus)
+                    t.wreckT = (t.wreckT || 0) + dt; if(t.down <= 0) { if(t.wreckT > 40 || Math.hypot(t.x - PL.x, t.z - PL.z) > 120 && !seen(t.x, t.z)) copEnd(t); else t.down = 0.5; } continue; }
                 copAI(t, dt);
                 const d = Math.hypot(t.x - PL.x, t.z - PL.z);
                 if(d < near) near = d;
@@ -10025,8 +10211,7 @@
             for(let i = 0; i < COPS.length; i++) for(let j = i + 1; j < COPS.length; j++) {
                 const a = COPS[i], b = COPS[j];
                 if(!a.chase || !b.chase) continue;
-                const ex = a.x - b.x, ez = a.z - b.z, d = Math.hypot(ex, ez);
-                if(d < 3 && d > 1e-4) { const p = (3 - d) / 2; a.x += ex / d * p; a.z += ez / d * p; b.x -= ex / d * p; b.z -= ez / d * p; }
+                if(carTouch(a.x, a.z, a.fx, a.fz, b.x, b.z, b.fx, b.fz)) { const p = CT.pen / 2; a.x += CT.nx * p; a.z += CT.nz * p; b.x -= CT.nx * p; b.z -= CT.nz * p; }
             }
             COP.near = near;
             // Arrestation : arrêté au contact de la police
